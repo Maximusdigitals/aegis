@@ -210,6 +210,26 @@ as Ansem's: he denied it.
   The app is built on CoinGecko onchain data today and works without
   it.
 
+## Motion
+
+The shield is alive: it sways slowly, tilts toward your pointer
+or touch with a glare sliding over the gold, and flares red-gold
+when a HIGH wallet enters. Scores count up and their rings fill
+when a wallet first appears. New wallets stagger in as they drop
+into the list, the list settles when it re-sorts, the Watching dot
+pulses, gold dust drifts through the hero, and the danger banner
+slams in and shakes, then settles. The marble runs the full height
+of the page.
+
+It is all transform and opacity only, plus one small canvas of
+about two dozen specks. No WebGL, no glass blur, no heavy effects.
+A Motion switch in the header ("Motion on / off") turns it all off;
+it is on by default, and once tapped it overrides the phone's
+Reduce Motion setting, and the choice is remembered. Until it is
+tapped, the phone setting wins: with Reduce Motion on, the app
+renders still, with final values and no animation. Motion proof
+(MP4 + phone screenshots) is in `verify/liveliness/`.
+
 ## Stack
 
 Next.js 16, React 19, Tailwind 4, TypeScript, Solana web3.js and

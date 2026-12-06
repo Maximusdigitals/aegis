@@ -15,8 +15,11 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
 import WalletButton from "../components/WalletButton";
-import Shield from "../components/Shield";
+import ShieldMotion from "../components/ShieldMotion";
+import ScoreRing from "../components/ScoreRing";
+import GoldDust from "../components/GoldDust";
 import { GOLD, GOLD_BRIGHT, GOLD_DEEP, INK, LINE, MUTED } from "../components/ui";
 import {
   STATIC_HOST,
@@ -112,6 +115,41 @@ function App() {
   const [memo, setMemo] = useState<MemoState>({ kind: "idle" });
   const [activity, setActivity] = useState<Record<string, number>>({});
   const [liveNote, setLiveNote] = useState<string | null>(null);
+
+  // Motion: the in-app switch, on by default. It overrides the
+  // phone's Reduce Motion setting once the user touches it; until
+  // then the phone setting wins (motion stays off when Reduce
+  // Motion is on). Persisted, so the choice survives a reload.
+  const [motionOverride, setMotionOverride] = useState<boolean | null>(null);
+  const [systemReduced, setSystemReduced] = useState(false);
+  const motionOn = motionOverride ?? !systemReduced;
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("aegis-motion");
+      if (saved === "on") setMotionOverride(true);
+      else if (saved === "off") setMotionOverride(false);
+    } catch {
+      // Storage unavailable: fall back to the phone setting.
+    }
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setSystemReduced(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setSystemReduced(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const toggleMotion = useCallback(() => {
+    setMotionOverride((prev) => {
+      const next = prev === null ? systemReduced : !prev;
+      try {
+        localStorage.setItem("aegis-motion", next ? "on" : "off");
+      } catch {
+        // Storage unavailable: the choice lasts for this visit only.
+      }
+      return next;
+    });
+  }, [systemReduced]);
 
   const tradesRef = useRef<Map<string, PoolTrade>>(new Map());
   const scoresRef = useRef<Map<string, WalletScore>>(new Map());
@@ -525,6 +563,7 @@ function App() {
 
   return (
     <div
+      data-motion={motionOn ? "on" : "off"}
       style={{
         minHeight: "100dvh",
         maxWidth: 480,
@@ -543,7 +582,19 @@ function App() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Shield size={40} />
+          {/* Shield up: the header shield rises and glows each time
+             a new scan starts (keyed by the watched coin). */}
+          <span
+            key={coin?.mint ?? "idle"}
+            className={watching ? "shield-up" : undefined}
+          >
+            <ShieldMotion
+              size={40}
+              danger={bannerWallet !== null}
+              motionOn={motionOn}
+              testId="shield-header"
+            />
+          </span>
           <div>
             <div
               className="font-display"
@@ -556,7 +607,33 @@ function App() {
             </div>
           </div>
         </div>
-        <WalletButton />
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {/* In-app motion switch. On by default; once tapped it
+             overrides the phone's Reduce Motion setting, and the
+             choice is remembered. */}
+          <button
+            data-testid="motion-toggle"
+            onClick={toggleMotion}
+            aria-pressed={motionOn}
+            className="press"
+            style={{
+              minHeight: 44,
+              minWidth: 44,
+              padding: "10px 12px",
+              borderRadius: 10,
+              border: `1px solid ${LINE}`,
+              background: "transparent",
+              color: GOLD_BRIGHT,
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Motion {motionOn ? "on" : "off"}
+          </button>
+          <WalletButton />
+        </div>
       </header>
 
       {/* Hero: the shield that protects you. Shown until a coin is being watched. */}
@@ -564,6 +641,7 @@ function App() {
         <div
           className="fade-up"
           style={{
+            position: "relative",
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
@@ -571,7 +649,13 @@ function App() {
             padding: "12px 0 4px",
           }}
         >
-          <Shield size={92} withLaurel />
+          <GoldDust motionOn={motionOn} />
+          <ShieldMotion
+            size={92}
+            withLaurel
+            motionOn={motionOn}
+            testId="shield-hero"
+          />
           <div
             className="font-display"
             style={{
@@ -742,6 +826,7 @@ function App() {
             }}
           >
             <span
+              className="watch-dot"
               style={{
                 width: 10,
                 height: 10,
@@ -757,7 +842,10 @@ function App() {
             style={{ fontSize: 13, color: MUTED, marginTop: 4, lineHeight: 1.5 }}
           >
             {scores.length} wallets tracked - {coin.pool.baseSymbol || "Token"} -{" "}
-            {pollCount} checks so far, one every 10 seconds
+            <span key={pollCount} className="tick-pop">
+              {pollCount}
+            </span>{" "}
+            checks so far, one every 10 seconds
             {mode === "demo"
               ? " - Demo data"
               : STATIC_HOST
@@ -772,11 +860,15 @@ function App() {
             <div style={{ fontSize: 13, color: MUTED, marginTop: 8 }}>{liveNote}</div>
           )}
 
-          {/* Danger banner: a warning, not a toast. Deep red, gold, monumental. */}
+          {/* Danger banner: a warning, not a toast. Deep red, gold, monumental.
+             It slams in and shakes, then settles. Keyed by wallet so a
+             new HIGH wallet replays the entrance. */}
           {bannerWallet && (
             <div
+              key={bannerWallet.address}
               data-testid="danger-banner"
               role="alert"
+              className={motionOn ? "banner-slam" : undefined}
               style={{
                 marginTop: 14,
                 background: "linear-gradient(180deg, #7f1d1d 0%, #5b0f0f 100%)",
@@ -801,7 +893,12 @@ function App() {
                 <span style={{ flex: 1, height: 1, background: GOLD }} />
               </div>
               <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-                <Shield size={44} />
+                <ShieldMotion
+                  size={44}
+                  danger
+                  motionOn={motionOn}
+                  testId="shield-banner"
+                />
                 <div
                   className="font-display"
                   style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.3, color: "#f2ead8" }}
@@ -842,19 +939,30 @@ function App() {
                 No wallets in this coin yet. Keep watching, new wallets will drop in here as they buy.
               </div>
             )}
-            {scores.map((w) => {
+            {scores.map((w, index) => {
               const isNew =
                 firstSeen[w.address] !== undefined &&
                 now - firstSeen[w.address] < NEW_BADGE_MS;
               return (
-                <button
+                <motion.button
                   key={w.address}
+                  layout
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.35,
+                    delay: Math.min(index, 5) * 0.06,
+                    ease: "easeOut",
+                  }}
+                  whileTap={{ scale: 0.97 }}
                   data-testid={`wallet-row-${w.address.slice(0, 8)}`}
                   onClick={() => {
                     setSelected(w.address);
                     setMemo({ kind: "idle" });
                   }}
-                  className="press"
+                  className={
+                    w.level === "HIGH" ? "wallet-row row-high" : "wallet-row"
+                  }
                   style={{
                     textAlign: "left",
                     width: "100%",
@@ -864,6 +972,7 @@ function App() {
                     border: `1px solid ${LINE}`,
                     background: "#171310",
                     cursor: "pointer",
+                    transformPerspective: 600,
                   }}
                 >
                   <span style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
@@ -880,6 +989,7 @@ function App() {
                             background: GOLD,
                             borderRadius: 999,
                             padding: "2px 8px",
+                            whiteSpace: "nowrap",
                           }}
                         >
                           JUST ENTERED
@@ -887,9 +997,12 @@ function App() {
                       )}
                     </span>
                     <span style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                      <span className="font-display" style={{ fontSize: 22, fontWeight: 800, color: GOLD_BRIGHT }}>
-                        {w.score === null ? "-" : w.score}
-                      </span>
+                      <ScoreRing
+                        score={w.score}
+                        level={w.level}
+                        motionOn={motionOn}
+                        testId={`score-ring-${w.address.slice(0, 8)}`}
+                      />
                       {w.level && (
                         <span
                           style={{
@@ -909,7 +1022,7 @@ function App() {
                     {w.reason}
                     {w.partial && w.parts.d === null ? " Not enough data for one part of the score." : ""}
                   </span>
-                </button>
+                </motion.button>
               );
             })}
           </div>
@@ -995,6 +1108,16 @@ function App() {
                       </div>
                       <div style={{ fontWeight: 800 }}>
                         Total: {bd.total} out of 100 - the parts above add up to it
+                      </div>
+                      <div
+                        data-testid="weighting-note"
+                        style={{ fontWeight: 400, fontSize: 13, color: MUTED, marginTop: 6, lineHeight: 1.5 }}
+                      >
+                        Why these weights: the price falling after the sell
+                        matters most, 40 points, because that is the damage
+                        done. Selling most of it fast is 30 points, exiting
+                        lots of coins at once is 20, and holding for a short
+                        time is 10.
                       </div>
                     </>
                   );

@@ -26,7 +26,6 @@ html,
 body {
   height: 100%;
   margin: 0;
-  background: var(--aegis-bg);
   color: var(--aegis-ivory);
   font-family: var(--font-body), -apple-system, BlinkMacSystemFont,
     "SF Pro Text", "Inter", "Segoe UI", sans-serif;
@@ -37,8 +36,13 @@ body {
    on dark marble, plus a soft vignette at the top. Static layers
    only, no animation, costs nothing on the phone. The veins are a
    small tiled turbulence texture, so the background reads as marble
-   at a glance instead of plain black. */
-body {
+   at a glance instead of plain black.
+   The layers live on <html> with a fixed attachment, so the marble
+   runs the FULL height of the page, not just the hero: the live
+   check found plain black below the wallet list when the layers
+   were on <body>, whose box is only viewport tall. */
+html {
+  background-color: var(--aegis-bg);
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.011 0.017' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0.85 0 0 0 0 0.70 0 0 0 0 0.40 0 0 0 0.10 0'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23m)'/%3E%3C/svg%3E"),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.03' numOctaves='2' seed='21'/%3E%3CfeColorMatrix values='0 0 0 0 0.85 0 0 0 0 0.70 0 0 0 0 0.40 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23n)'/%3E%3C/svg%3E"),
@@ -48,6 +52,11 @@ body {
       transparent 70%
     );
   background-size: 360px 360px, 360px 360px, auto;
+  background-attachment: fixed;
+}
+
+body {
+  background: transparent;
 }
 
 * {
@@ -133,6 +142,163 @@ select {
   animation-delay: 180ms;
 }
 
+/* ---- Aegis liveliness. Transform and opacity only, so the phone
+   GPU does the work. No WebGL, no glass blur. Every animation
+   below is switched off by the in-app Motion switch (data-motion="off"
+   on the page root) and by the phone's Reduce Motion setting. ---- */
+
+/* The shield breathes: a slow idle sway, ±1.2 degrees, 6 seconds. */
+@keyframes sway {
+  from {
+    transform: rotate(-1.2deg);
+  }
+  to {
+    transform: rotate(1.2deg);
+  }
+}
+.shield-sway {
+  animation: sway 6s ease-in-out infinite alternate;
+  transform-origin: 50% 42%;
+}
+
+/* The shield flares when danger is near: a red-gold glow that
+   pulses and settles, never a strobe. */
+@keyframes dangerFlare {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 5px rgba(224, 101, 79, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 16px rgba(224, 101, 79, 0.85));
+  }
+}
+.shield-danger {
+  animation: dangerFlare 1.6s ease-in-out infinite;
+}
+
+/* Shield up: the header shield rises and glows when a new scan
+   starts. Plays once per scan (keyed by the watched coin). */
+@keyframes shieldUp {
+  from {
+    opacity: 0.35;
+    transform: translateY(10px) scale(0.92);
+    filter: drop-shadow(0 0 0 rgba(227, 197, 101, 0));
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.03);
+    filter: drop-shadow(0 0 14px rgba(227, 197, 101, 0.55));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: drop-shadow(0 0 4px rgba(227, 197, 101, 0.25));
+  }
+}
+.shield-up {
+  animation: shieldUp 600ms cubic-bezier(0.22, 1.4, 0.36, 1) both;
+  display: inline-block;
+}
+
+/* The Watching dot breathes: a gold-green pulse ring. */
+@keyframes watchPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(123, 160, 91, 0.55);
+    opacity: 1;
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(123, 160, 91, 0);
+    opacity: 0.75;
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(123, 160, 91, 0);
+    opacity: 1;
+  }
+}
+.watch-dot {
+  animation: watchPulse 1.6s ease-out infinite;
+}
+
+/* The check counter ticks: a small pop each time it changes. */
+@keyframes tickPop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.3);
+    color: var(--aegis-gold-bright);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.tick-pop {
+  display: inline-block;
+  animation: tickPop 300ms ease-out both;
+}
+
+/* The danger banner slams in and shakes, then settles. */
+@keyframes bannerSlam {
+  0% {
+    opacity: 0;
+    transform: scale(1.07) translateY(-6px);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(0.99) translateX(-3px);
+  }
+  65% {
+    transform: scale(1) translateX(3px);
+  }
+  85% {
+    transform: translateX(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateX(0);
+  }
+}
+.banner-slam {
+  animation: bannerSlam 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Laurel leaves draw in, one after another, under the hero shield. */
+@keyframes laurelIn {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.laurel-leaf {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: laurelIn 500ms ease-out both;
+}
+
+/* Wallet rows: 3D tilt space, and a red-gold edge glow on HIGH. */
+.wallet-row {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.wallet-row.row-high {
+  box-shadow:
+    0 0 0 1px rgba(224, 101, 79, 0.55),
+    0 0 18px rgba(224, 101, 79, 0.22);
+}
+
+/* Motion off, by the in-app switch: freeze everything. */
+[data-motion="off"] *,
+[data-motion="off"] *::before,
+[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fade-up,
   .fade-up-1,
@@ -142,5 +308,14 @@ select {
   }
   .press {
     transition: none;
+  }
+  .shield-sway,
+  .shield-danger,
+  .shield-up,
+  .watch-dot,
+  .tick-pop,
+  .banner-slam,
+  .laurel-leaf {
+    animation: none;
   }
 }

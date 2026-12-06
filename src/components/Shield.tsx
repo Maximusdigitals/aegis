@@ -22,13 +22,34 @@ const LEFT_LEAVES: Array<{ x: number; y: number; r: number }> = [
 ];
 
 function Laurel() {
+  // The rotation lives on the wrapping <g>: the leaf itself is
+  // animated by CSS (scale draw-in), and a CSS transform would
+  // override the SVG rotate attribute if both were on one element.
   return (
     <g fill={GOLD} opacity={0.9}>
       {LEFT_LEAVES.map((l, i) => (
-        <ellipse key={`l${i}`} cx={l.x} cy={l.y} rx={7.5} ry={3} transform={`rotate(${l.r} ${l.x} ${l.y})`} />
+        <g key={`l${i}`} transform={`rotate(${l.r} ${l.x} ${l.y})`}>
+          <ellipse
+            className="laurel-leaf"
+            style={{ animationDelay: `${i * 90}ms` }}
+            cx={l.x}
+            cy={l.y}
+            rx={7.5}
+            ry={3}
+          />
+        </g>
       ))}
       {LEFT_LEAVES.map((l, i) => (
-        <ellipse key={`r${i}`} cx={120 - l.x} cy={l.y} rx={7.5} ry={3} transform={`rotate(${-l.r} ${120 - l.x} ${l.y})`} />
+        <g key={`r${i}`} transform={`rotate(${-l.r} ${120 - l.x} ${l.y})`}>
+          <ellipse
+            className="laurel-leaf"
+            style={{ animationDelay: `${(i + 4) * 90}ms` }}
+            cx={120 - l.x}
+            cy={l.y}
+            rx={7.5}
+            ry={3}
+          />
+        </g>
       ))}
     </g>
   );
