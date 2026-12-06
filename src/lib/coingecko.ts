@@ -135,15 +135,40 @@ export async function poolTrades(
         ? Date.parse(attr.block_timestamp)
         : 0;
     if (!wallet || !txHash || !ts) continue;
-    const tokenAmount = Number(attr.from_token_amount);
-    const price = Number(attr.price_from_in_usd ?? attr.price_to_in_usd);
+    // Which side is the base token depends on the direction of the
+    // trade. A buy receives the base token, so its amount is
+    // to_token_amount and its price is price_to_in_usd. A sell spends
+    // the base token, so its amount is from_token_amount and its price
+    // is price_from_in_usd. Using the from side for both was wrong:
+    // a buy showed the SOL amount as tokens and the SOL price (about
+    // $61.72 for BUTT) as the token price. Verified live 2026-12-06
+    // against real BUTT trades from GeckoTerminal.
+    const rawAmount =
+      kind === "buy" ? attr.to_token_amount : attr.from_token_amount;
+    const rawPrice =
+      kind === "buy" ? attr.price_to_in_usd : attr.price_from_in_usd;
+    let tokenAmount = Number(rawAmount);
+    let priceUsd = Number(rawPrice);
     const volume = Number(attr.volume_in_usd);
+    // Fallback: derive the price from the trade's USD volume when
+    // the price field is missing or zero.
+    if (
+      (!Number.isFinite(priceUsd) || priceUsd <= 0) &&
+      Number.isFinite(tokenAmount) &&
+      tokenAmount > 0 &&
+      Number.isFinite(volume) &&
+      volume > 0
+    ) {
+      priceUsd = volume / tokenAmount;
+    }
+    if (!Number.isFinite(tokenAmount) || tokenAmount < 0) tokenAmount = 0;
+    if (!Number.isFinite(priceUsd) || priceUsd < 0) priceUsd = 0;
     out.push({
       txHash,
       wallet,
       kind,
-      tokenAmount: Number.isFinite(tokenAmount) ? tokenAmount : 0,
-      priceUsd: Number.isFinite(price) ? price : 0,
+      tokenAmount,
+      priceUsd,
       volumeUsd: Number.isFinite(volume) ? volume : 0,
       ts,
       blockNumber:

@@ -33,14 +33,21 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* One soft vignette over the obsidian, like light falling on
-   dark marble. Static, no animation, costs nothing. */
+/* Marble: faint gold veins over the obsidian, like light falling
+   on dark marble, plus a soft vignette at the top. Static layers
+   only, no animation, costs nothing on the phone. The veins are a
+   small tiled turbulence texture, so the background reads as marble
+   at a glance instead of plain black. */
 body {
-  background-image: radial-gradient(
-    ellipse 120% 60% at 50% 0%,
-    rgba(201, 162, 39, 0.07),
-    transparent 70%
-  );
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.011 0.017' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0.85 0 0 0 0 0.70 0 0 0 0 0.40 0 0 0 0.10 0'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23m)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.03' numOctaves='2' seed='21'/%3E%3CfeColorMatrix values='0 0 0 0 0.85 0 0 0 0 0.70 0 0 0 0 0.40 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(
+      ellipse 120% 60% at 50% 0%,
+      rgba(201, 162, 39, 0.09),
+      transparent 70%
+    );
+  background-size: 360px 360px, 360px 360px, auto;
 }
 
 * {

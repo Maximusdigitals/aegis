@@ -1,7 +1,8 @@
 // Plain formatting. No em dashes, no jargon.
 
-/** $1,234.56 or $0.001234 for tiny prices. */
+/** $1,234.56 or $0.0000000591 for tiny prices. A real price never reads as $0.000000. */
 export function fmtPrice(price: number): string {
+  if (!Number.isFinite(price) || price <= 0) return "price unknown";
   if (price >= 1000) {
     return "$" + price.toLocaleString("en-US", { maximumFractionDigits: 2 });
   }
@@ -11,7 +12,10 @@ export function fmtPrice(price: number): string {
   if (price >= 0.01) {
     return "$" + price.toFixed(4);
   }
-  return "$" + price.toFixed(6);
+  // Tiny prices: enough decimals for two significant figures, so a
+  // real price never rounds to $0.000000.
+  const decimals = Math.max(6, Math.ceil(-Math.log10(price)) + 1);
+  return "$" + price.toFixed(decimals);
 }
 
 /** +23.4% or -12.1%. */

@@ -30,7 +30,9 @@ import {
 } from "../lib/engine";
 import {
   ansemVerifiedScore,
+  fmtHold,
   groupByWallet,
+  scoreBreakdown,
   scoreWalletFromTrades,
   walletVolume,
   type WalletScore,
@@ -83,9 +85,13 @@ function fmtTime(ts: number): string {
 }
 
 function fmtAmount(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "0";
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toFixed(0);
+  if (n >= 1) return n.toFixed(0);
+  // Small amounts never round to 0.
+  if (n >= 0.01) return n.toFixed(2).replace(/0$/, "");
+  return n.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
 }
 
 function App() {
@@ -299,23 +305,52 @@ function App() {
     setLiveNote(null);
   }, []);
 
-  /** Start watching a coin. Called automatically when a valid CA is pasted. No button. */
-  const startScan = useCallback(
-    async (mint: string) => {
-      if (mintRef.current === mint && modeRef.current !== "idle") return;
+  /** Clear the old coin at once and show the scanning state. Runs
+   * synchronously the moment a new CA is detected, before any
+   * network call, so the old list never lingers while the new coin
+   * loads. Also puts the watched mint in the paste field, so the
+   * field always shows the coin being watched. Returns false when
+   * this mint is already being watched. */
+  const beginSwitch = useCallback(
+    (mint: string) => {
+      if (mintRef.current === mint && modeRef.current !== "idle")
+        return false;
       mintRef.current = mint;
       resetWatch();
+      setCoin(null);
+      setInput(mint);
       setBusy(true);
       setError(null);
       setDemoOffer(false);
       setMode("live");
       modeRef.current = "live";
+      return true;
+    },
+    [resetWatch]
+  );
+
+  const resolveInFlightRef = useRef<Set<string>>(new Set());
+
+  /** Resolve the coin and load the first trades. Assumes beginSwitch
+   * already ran for this mint. Skips when the mint changed again
+   * meanwhile or the same mint is already loading. Trades and
+   * candles load in parallel, not one after the other. */
+  const resolveAndLoad = useCallback(
+    async (mint: string) => {
+      if (resolveInFlightRef.current.has(mint)) return;
+      if (coinRef.current?.mint === mint) return;
+      resolveInFlightRef.current.add(mint);
       try {
         const resolved = await resolveCoin(mint);
+        if (mintRef.current !== mint) return;
         setCoin(resolved);
         coinRef.current = resolved;
         // First poll right away, then the 10 second beat takes over.
-        const trades = await fetchTrades(resolved.pool.address);
+        const [trades, candles] = await Promise.all([
+          fetchTrades(resolved.pool.address),
+          fetchOhlcvHour(resolved.pool.address, 48),
+        ]);
+        if (mintRef.current !== mint) return;
         const changed = new Set<string>();
         for (const t of trades) {
           if (!tradesRef.current.has(t.txHash)) {
@@ -323,7 +358,6 @@ function App() {
             changed.add(t.wallet);
           }
         }
-        const candles = await fetchOhlcvHour(resolved.pool.address, 48);
         const falls = new Map<string, number | null>();
         const byWallet = groupByWallet([...tradesRef.current.values()]);
         for (const address of changed) {
@@ -340,6 +374,7 @@ function App() {
         setLastCheckAt(Date.now());
         setPollCount(1);
       } catch (e) {
+        if (mintRef.current !== mint) return;
         setError(
           e instanceof Error
             ? e.message
@@ -349,16 +384,34 @@ function App() {
         modeRef.current = "idle";
         if (mint === ANSEM_MINT) setDemoOffer(true);
       } finally {
-        setBusy(false);
+        resolveInFlightRef.current.delete(mint);
+        if (mintRef.current === mint) setBusy(false);
       }
     },
-    [rebuild, fetchDeepForTop, resetWatch]
+    [rebuild, fetchDeepForTop]
   );
+
+  /** Start watching a coin. Called automatically when a valid CA is pasted. No button. */
+  const startScan = useCallback(
+    (mint: string) => {
+      if (!beginSwitch(mint)) return;
+      void resolveAndLoad(mint);
+    },
+    [beginSwitch, resolveAndLoad]
+  );
+
+  // Set when a paste lands, so the input handler knows to keep the
+  // field showing the watched mint instead of the raw pasted link.
+  const justPastedRef = useRef<string | null>(null);
 
   /** Demo mode: the verified ANSEM feed, replayed live on the 10 second beat. */
   const startDemo = useCallback(() => {
     mintRef.current = DEMO_MINT;
     resetWatch();
+    setCoin(null);
+    // The paste field always shows the coin being watched, so it
+    // shows the demo coin here, never the coin from before.
+    setInput(DEMO_MINT);
     setError(null);
     setDemoOffer(false);
     demoStageRef.current = 1;
@@ -391,19 +444,30 @@ function App() {
   }, [rebuild, fetchDeepForTop, resetWatch]);
 
   // Auto start: the moment a valid CA (or pump.fun link) is pasted,
-  // the scan starts by itself. No button, no extra step.
+  // the scan starts by itself. No button, no extra step. A new coin
+  // clears the old list at once (beginSwitch); the resolve itself
+  // waits a short pause so typing does not fire a scan per keystroke.
+  // A paste resolves right away, with no pause.
   const inputTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onInput = useCallback(
     (value: string) => {
-      setInput(value);
-      if (inputTimer.current) clearTimeout(inputTimer.current);
       const mint = extractMint(value);
+      if (mint && justPastedRef.current === mint) {
+        // A paste just landed: keep the field showing the watched
+        // mint, not the raw pasted link. Typing stays editable.
+        justPastedRef.current = null;
+        setInput(mint);
+      } else {
+        setInput(value);
+      }
       if (!mint) return;
+      if (mint !== mintRef.current) beginSwitch(mint);
+      if (inputTimer.current) clearTimeout(inputTimer.current);
       inputTimer.current = setTimeout(() => {
-        void startScan(mint);
+        void resolveAndLoad(mint);
       }, 500);
     },
-    [startScan]
+    [beginSwitch, resolveAndLoad]
   );
 
   const stopWatching = useCallback(() => {
@@ -549,7 +613,11 @@ function App() {
             const pasted = e.clipboardData.getData("text");
             const mint = extractMint(pasted);
             if (mint) {
-              setTimeout(() => void startScan(mint), 0);
+              // A paste is a complete value: switch and resolve right
+              // away, with no pause.
+              if (inputTimer.current) clearTimeout(inputTimer.current);
+              justPastedRef.current = mint;
+              startScan(mint);
             }
           }}
           placeholder="Paste a pump.fun coin address or link"
@@ -899,34 +967,42 @@ function App() {
                 How the score is built
               </h3>
               <div style={{ fontSize: 14, lineHeight: 1.7, color: INK }}>
-                <div>
-                  Sold most of it fast:{" "}
-                  {selectedScore.parts.d === null
-                    ? "not enough data - its sells here are bigger than its buys, so its starting balance is unknown"
-                    : `${Math.round(selectedScore.parts.d * 100)}% of the score part (30 points max)`}
-                </div>
-                <div>
-                  Price fell after the main sell:{" "}
-                  {selectedScore.parts.f === null
-                    ? "not checked yet"
-                    : `${selectedScore.parts.f.toFixed(1)}% fall (40 points max)`}
-                </div>
-                <div>
-                  Exited 5 or more coins in one 4 hour window:{" "}
-                  {selectedScore.parts.bChecked
-                    ? selectedScore.parts.b === 1
-                      ? "yes (20 points)"
-                      : "no (0 points)"
-                    : "not checked in this scan - deeper history is only fetched for the top wallets"}
-                </div>
-                <div>
-                  Usual hold under 24 hours:{" "}
-                  {selectedScore.parts.h === 1 ? "yes (10 points)" : "no (0 points)"}
-                </div>
+                {(() => {
+                  const bd = scoreBreakdown(selectedScore.parts, selectedScore.score);
+                  if (!bd) return null;
+                  return (
+                    <>
+                      <div>
+                        Sold most of it fast:{" "}
+                        {bd.dPoints === null
+                          ? "not enough data - its sells here are bigger than its buys, so its starting balance is unknown - 0 points counted so far"
+                          : `${bd.dPoints} of 30 points`}
+                      </div>
+                      <div>
+                        Price fell after the main sell:{" "}
+                        {selectedScore.parts.f === null
+                          ? "not checked yet - 0 points counted so far"
+                          : `${selectedScore.parts.f.toFixed(1)}% fall - ${bd.fPoints} of 40 points`}
+                      </div>
+                      <div>
+                        Exited 5 or more coins in one 4 hour window:{" "}
+                        {selectedScore.parts.bChecked
+                          ? `${bd.bPoints} of 20 points`
+                          : "not checked in this scan - deeper history is only fetched for the top wallets - 0 points counted so far"}
+                      </div>
+                      <div>
+                        Usual hold under 24 hours: {bd.hPoints} of 10 points
+                      </div>
+                      <div style={{ fontWeight: 800 }}>
+                        Total: {bd.total} out of 100 - the parts above add up to it
+                      </div>
+                    </>
+                  );
+                })()}
                 <div>
                   Hold time here:{" "}
                   {selectedScore.evidence.holdMs !== null
-                    ? `${Math.round(selectedScore.evidence.holdMs / 60000)} minutes from first buy to selling 80%`
+                    ? `${fmtHold(selectedScore.evidence.holdMs)} from first buy to selling 80%`
                     : "did not sell 80% in this window"}
                 </div>
                 {selectedScore.verifiedCase && (
@@ -967,8 +1043,12 @@ function App() {
                     <span style={{ fontWeight: 800, color: t.kind === "sell" ? "#e0654f" : "#7ba05b" }}>
                       {t.kind === "sell" ? "SELL" : "BUY"}
                     </span>{" "}
-                    {fmtAmount(t.tokenAmount)} {coin.pool.baseSymbol || "tokens"} at{" "}
-                    {fmtPrice(t.priceUsd)} - {fmtTime(t.ts)}
+                    {t.tokenAmount > 0 ? (
+                      <>{fmtAmount(t.tokenAmount)} {coin.pool.baseSymbol || "tokens"} at{" "}{fmtPrice(t.priceUsd)}</>
+                    ) : (
+                      <>amount unknown at {fmtPrice(t.priceUsd)}</>
+                    )}{" "}
+                    - {fmtTime(t.ts)}
                     <span style={{ display: "block", color: MUTED, fontSize: 12 }}>
                       {t.txHash.slice(0, 12)}... tap to see it on Solana Explorer
                     </span>

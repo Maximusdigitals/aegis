@@ -81,13 +81,29 @@ export type WalletScore = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function fmtAmount(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "0";
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toFixed(0);
+  if (n >= 1) return n.toFixed(0);
+  // Small amounts never round to 0.
+  if (n >= 0.01) return n.toFixed(2).replace(/0$/, "");
+  return n.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+function fmtUsd(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "$0";
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+  if (n >= 1) return `$${n.toFixed(0)}`;
+  return `$${n.toFixed(2)}`;
 }
 
 function fmtHold(ms: number): string {
   const mins = Math.round(ms / 60000);
+  // Never "0 minutes": under a minute is the same minute. Singular
+  // for one minute, so reasons never read "1 minutes".
+  if (mins < 1) return "the same minute";
+  if (mins === 1) return "1 minute";
   if (mins < 60) return `${mins} minutes`;
   const hours = Math.round(mins / 60);
   if (hours < 24) return `${hours} hours`;
@@ -124,6 +140,8 @@ export function scoreWalletFromTrades(
   const sorted = [...trades].sort((a, b) => a.ts - b.ts);
   const buys = sorted.filter((t) => t.kind === "buy");
   const sells = sorted.filter((t) => t.kind === "sell");
+  const buyCount = buys.length;
+  const sellCount = sells.length;
   const totalBought = buys.reduce((s, t) => s + t.tokenAmount, 0);
   const totalSold = sells.reduce((s, t) => s + t.tokenAmount, 0);
   const firstBuy = buys[0] ?? null;
@@ -209,14 +227,22 @@ export function scoreWalletFromTrades(
   const partial = d === null || !fChecked || !bChecked;
 
   let reason: string;
+  const boughtUsd = buys.reduce((s, t) => s + t.volumeUsd, 0);
+  const soldUsd = sells.reduce((s, t) => s + t.volumeUsd, 0);
+  // Every reason is built from this wallet's own trades: its counts,
+  // its amounts, its dollars. Two wallets never share the same
+  // reason unless their trades are truly the same.
   if (d === null) {
-    reason = `Not enough data to tell how much it sold. Its sells in this coin are bigger than its buys here, so its starting balance is unknown. ${holdMs !== null ? `It sold fast, in ${fmtHold(holdMs)}.` : "Its full history is not in this window."}`;
+    reason = `Not enough data to tell how much it sold. Its sells here (${fmtUsd(soldUsd)} across ${sellCount} sell${sellCount === 1 ? "" : "s"}) are bigger than its buys (${fmtUsd(boughtUsd)} across ${buyCount} buy${buyCount === 1 ? "" : "s"}), so its starting balance is unknown.${holdMs !== null ? ` It sold fast, in ${fmtHold(holdMs)}.` : " Its full history is not in this window."}`;
+  } else if (sellCount === 0) {
+    reason = `Only bought here so far: ${buyCount} buy${buyCount === 1 ? "" : "s"} for about ${fmtUsd(boughtUsd)}. It has not sold anything in this coin yet, so there is no selling pattern to score.`;
   } else if (d !== null && d >= 0.8 && f !== null && f > 0) {
-    reason = `Sold ${Math.round((pctSold ?? 0) * 100)}% within ${holdMs !== null ? fmtHold(holdMs) : "a day"} of its first buy, and the price fell ${f.toFixed(1)}% in the hour after its main sell.`;
+    reason = `Sold ${Math.round((pctSold ?? 0) * 100)}% (${fmtAmount(totalSold)} tokens) within ${holdMs !== null ? fmtHold(holdMs) : "a day"} of its first buy across ${sellCount} sell${sellCount === 1 ? "" : "s"} (about ${fmtUsd(soldUsd)}), and the price fell ${f.toFixed(1)}% in the hour after its main sell.`;
   } else if (d !== null && d >= 0.8) {
-    reason = `Sold ${Math.round((pctSold ?? 0) * 100)}% within ${holdMs !== null ? fmtHold(holdMs) : "a day"} of its first buy, but the price did not fall after the sell. Fast selling, not a dump pattern.`;
+    reason = `Sold ${Math.round((pctSold ?? 0) * 100)}% (${fmtAmount(totalSold)} tokens) within ${holdMs !== null ? fmtHold(holdMs) : "a day"} of its first buy across ${sellCount} sell${sellCount === 1 ? "" : "s"} (about ${fmtUsd(soldUsd)}), but the price did not fall after the sell. Fast selling, not a dump pattern.`;
   } else {
-    reason = `Sold ${Math.round((pctSold ?? 0) * 100)}% of what it bought in this coin. No fast full exit here.`;
+    const stillHeld = Math.max(0, 100 - Math.round((pctSold ?? 0) * 100));
+    reason = `Sold ${Math.round((pctSold ?? 0) * 100)}% of what it bought across ${sellCount} sell${sellCount === 1 ? "" : "s"} (about ${fmtUsd(soldUsd)}), and still holds about ${stillHeld}%. No fast full exit here.`;
   }
 
   return {
@@ -231,6 +257,31 @@ export function scoreWalletFromTrades(
     partial,
     verifiedCase: false,
   };
+}
+
+/** The score broken into the points each part actually gave, so the
+ * parts always add up to the displayed total exactly. D is 30 points
+ * max, F is 40, B is 20, H is 10. F takes the rounding remainder, so
+ * a total like 81 shows as 30 + 31 + 20 + 0, never as maxed parts
+ * that imply 100. dPoints is null when D is unknown. */
+export type ScoreBreakdown = {
+  dPoints: number | null;
+  fPoints: number;
+  bPoints: number;
+  hPoints: number;
+  total: number;
+};
+
+export function scoreBreakdown(
+  parts: ScoreParts,
+  score: number | null
+): ScoreBreakdown | null {
+  if (score === null) return null;
+  const dPoints = parts.d === null ? null : Math.round(30 * parts.d);
+  const bPoints = 20 * parts.b;
+  const hPoints = 10 * parts.h;
+  const fPoints = score - (dPoints ?? 0) - bPoints - hPoints;
+  return { dPoints, fPoints, bPoints, hPoints, total: score };
 }
 
 /** The verified Ansem score, used when his wallet appears in the ANSEM scan. */
