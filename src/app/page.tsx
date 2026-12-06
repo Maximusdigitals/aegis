@@ -1,0 +1,1123 @@
+// Aegis. Paste a coin address. The scan starts by itself and
+// keeps watching while the page is open.
+//
+// Flow: paste a CA (or a pump.fun link) and the app finds the coin's
+// pool and lists the wallets inside it, ranked by dump risk. Every
+// 10 seconds it checks the pool trades again: any wallet that buys
+// in drops into the list automatically, gets its score, and the list
+// re-sorts with the most dangerous at the top. The moment a HIGH
+// score wallet enters, a danger banner shows at the top.
+//
+// No buttons to press after pasting. No server. Live while this
+// page is open only: there are no push alerts while the phone is
+// locked or the app is closed, and the app says so on the page.
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState } from "react";
+import WalletButton from "../components/WalletButton";
+import Shield from "../components/Shield";
+import { GOLD, GOLD_BRIGHT, GOLD_DEEP, INK, LINE, MUTED } from "../components/ui";
+import {
+  STATIC_HOST,
+  extractMint,
+  fetchOhlcvHour,
+  fetchTrades,
+  fetchWalletActivity,
+  priceFallAfterSell,
+  resolveCoin,
+  type ResolvedCoin,
+} from "../lib/engine";
+import {
+  ansemVerifiedScore,
+  groupByWallet,
+  scoreWalletFromTrades,
+  walletVolume,
+  type WalletScore,
+} from "../lib/score";
+import {
+  DEMO_MINT,
+  DEMO_POOL,
+  DEMO_PRICE_FALL,
+  DEMO_STAGE_1,
+  DEMO_SYMBOL,
+  demoTradesUpToStage,
+} from "../lib/demo";
+import { ANSEM_MINT } from "../lib/verified";
+import {
+  NeedsFundsError,
+  explorerTxUrl,
+  sendScoreMemo,
+  shortAddress,
+} from "../lib/solana";
+import { fmtPrice } from "../lib/format";
+import type { PoolTrade } from "../lib/coingecko";
+
+const SolanaWalletProvider = dynamic(
+  () => import("../components/SolanaWalletProvider"),
+  { ssr: false }
+);
+
+const POLL_MS = 10_000;
+const NEW_BADGE_MS = 60_000;
+
+type Mode = "idle" | "live" | "demo";
+
+type MemoState =
+  | { kind: "idle" }
+  | { kind: "sending" }
+  | { kind: "saved"; signature: string }
+  | { kind: "needs-funds"; address: string }
+  | { kind: "error"; text: string };
+
+function levelStyle(level: string | null): React.CSSProperties {
+  if (level === "HIGH")
+    return { background: "#4a0f0f", color: "#f5c6bb", border: `1px solid ${GOLD}` };
+  if (level === "MEDIUM")
+    return { background: "#2b1d07", color: "#e8c87a", border: `1px solid ${GOLD_DEEP}` };
+  return { background: "#16241a", color: "#a8c69f", border: "1px solid #3f5a40" };
+}
+
+function fmtTime(ts: number): string {
+  return new Date(ts).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+}
+
+function fmtAmount(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return n.toFixed(0);
+}
+
+function App() {
+  const [input, setInput] = useState("");
+  const [mode, setMode] = useState<Mode>("idle");
+  const [coin, setCoin] = useState<ResolvedCoin | null>(null);
+  const [demoStage, setDemoStage] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [demoOffer, setDemoOffer] = useState(false);
+  const [scores, setScores] = useState<WalletScore[]>([]);
+  const [firstSeen, setFirstSeen] = useState<Record<string, number>>({});
+  const [lastCheckAt, setLastCheckAt] = useState<number | null>(null);
+  const [pollCount, setPollCount] = useState(0);
+  const [rateLimited, setRateLimited] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [memo, setMemo] = useState<MemoState>({ kind: "idle" });
+  const [activity, setActivity] = useState<Record<string, number>>({});
+  const [liveNote, setLiveNote] = useState<string | null>(null);
+
+  const tradesRef = useRef<Map<string, PoolTrade>>(new Map());
+  const scoresRef = useRef<Map<string, WalletScore>>(new Map());
+  const seenRef = useRef<Set<string>>(new Set());
+  const activityTriedRef = useRef<Set<string>>(new Set());
+  const modeRef = useRef<Mode>("idle");
+  const coinRef = useRef<ResolvedCoin | null>(null);
+  const demoStageRef = useRef(1);
+  const mintRef = useRef<string | null>(null);
+  modeRef.current = mode;
+  coinRef.current = coin;
+  demoStageRef.current = demoStage;
+
+  useEffect(() => {
+    document.getElementById("aegis-boot")?.remove();
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  /** Score one wallet from its cached trades. Only called for wallets whose trades changed. */
+  const scoreOne = useCallback(
+    (address: string, trades: PoolTrade[], priceFall: number | null | undefined) => {
+      if (
+        modeRef.current === "demo" &&
+        address === "GV6UUmNxz2RpKxmNAPadYKb7uQpszwqQAu3qLJxVdC52"
+      ) {
+        return ansemVerifiedScore(trades);
+      }
+      const fall =
+        modeRef.current === "demo"
+          ? (DEMO_PRICE_FALL[address] ?? null)
+          : priceFall === undefined
+            ? null
+            : priceFall;
+      return scoreWalletFromTrades(address, trades, {
+        priceFallAfterSell: fall,
+      });
+    },
+    []
+  );
+
+  /** Rebuild the ranked list from the cached trades. Only wallets with new trades are re-scored. */
+  const rebuild = useCallback(
+    (changed: Set<string>, priceFalls: Map<string, number | null>) => {
+      const byWallet = groupByWallet([...tradesRef.current.values()]);
+      const nextFirstSeen = { ...firstSeen };
+      let addedNew = false;
+      for (const address of byWallet.keys()) {
+        if (!seenRef.current.has(address)) {
+          seenRef.current.add(address);
+          nextFirstSeen[address] = Date.now();
+          addedNew = true;
+        }
+      }
+      if (addedNew) setFirstSeen(nextFirstSeen);
+      for (const address of changed) {
+        const trades = byWallet.get(address);
+        if (!trades) continue;
+        scoresRef.current.set(
+          address,
+          scoreOne(address, trades, priceFalls.get(address))
+        );
+      }
+      const ranked = [...scoresRef.current.values()]
+        .filter((s) => byWallet.has(s.address))
+        .sort((a, b) => {
+          const sa = a.score ?? -1;
+          const sb = b.score ?? -1;
+          if (sb !== sa) return sb - sa;
+          return (
+            walletVolume(byWallet.get(b.address) ?? []) -
+            walletVolume(byWallet.get(a.address) ?? [])
+          );
+        });
+      setScores(ranked);
+      return ranked;
+    },
+    [firstSeen, scoreOne]
+  );
+
+  /** Fetch deeper history (one cheap RPC call) for the top wallets by volume only. */
+  const fetchDeepForTop = useCallback((ranked: WalletScore[]) => {
+    const top = ranked.slice(0, 3);
+    for (const w of top) {
+      if (activityTriedRef.current.has(w.address)) continue;
+      activityTriedRef.current.add(w.address);
+      fetchWalletActivity(w.address)
+        .then((res) => {
+          if (res) {
+            setActivity((prev) => ({ ...prev, [w.address]: res.signatures }));
+          }
+        })
+        .catch(() => {
+          // Best effort only. The score does not depend on it.
+        });
+    }
+  }, []);
+
+  /** One live beat: fetch the pool trades, merge what is new, re-score only changed wallets. */
+  const pollLive = useCallback(async () => {
+    const c = coinRef.current;
+    if (!c || modeRef.current !== "live") return;
+    try {
+      const trades = await fetchTrades(c.pool.address);
+      const changed = new Set<string>();
+      for (const t of trades) {
+        if (!tradesRef.current.has(t.txHash)) {
+          tradesRef.current.set(t.txHash, t);
+          changed.add(t.wallet);
+        }
+      }
+      // One OHLCV call per beat covers the price after the sell for
+      // every wallet with a main sell. 2 calls per beat total is 12
+      // calls a minute, well inside the Demo key limit of 100 a minute.
+      const falls = new Map<string, number | null>();
+      if (changed.size > 0) {
+        const candles = await fetchOhlcvHour(c.pool.address, 48);
+        const byWallet = groupByWallet([...tradesRef.current.values()]);
+        for (const address of changed) {
+          const list = byWallet.get(address) ?? [];
+          const sells = list.filter((t) => t.kind === "sell");
+          if (sells.length === 0) continue;
+          const main = sells.reduce((a, t) =>
+            t.tokenAmount > a.tokenAmount ? t : a
+          );
+          falls.set(address, priceFallAfterSell(candles, main.ts));
+        }
+      }
+      const ranked = rebuild(changed, falls);
+      fetchDeepForTop(ranked);
+      setLastCheckAt(Date.now());
+      setPollCount((n) => n + 1);
+      setLiveNote(null);
+    } catch (e) {
+      const status = (e as Error & { status?: number }).status;
+      if (status === 429) {
+        setRateLimited((n) => n + 1);
+        setLiveNote("CoinGecko slowed us down for a moment. Still watching, next check in 10 seconds.");
+      } else {
+        setLiveNote("That check failed. Still watching, next check in 10 seconds.");
+      }
+      setLastCheckAt(Date.now());
+      setPollCount((n) => n + 1);
+    }
+  }, [rebuild, fetchDeepForTop]);
+
+  /** One demo beat: the next stage of the replayed feed arrives. */
+  const pollDemo = useCallback(() => {
+    if (modeRef.current !== "demo") return;
+    const stage = Math.min(demoStageRef.current + 1, 2);
+    demoStageRef.current = stage;
+    setDemoStage(stage);
+    const trades = demoTradesUpToStage(stage);
+    const changed = new Set<string>();
+    for (const t of trades) {
+      if (!tradesRef.current.has(t.txHash)) {
+        tradesRef.current.set(t.txHash, t);
+        changed.add(t.wallet);
+      }
+    }
+    const falls = new Map<string, number | null>();
+    const ranked = rebuild(changed, falls);
+    fetchDeepForTop(ranked);
+    setLastCheckAt(Date.now());
+    setPollCount((n) => n + 1);
+  }, [rebuild, fetchDeepForTop]);
+
+  // The live beat: every 10 seconds while a coin is being watched.
+  useEffect(() => {
+    if (mode === "idle") return;
+    const id = setInterval(() => {
+      if (modeRef.current === "live") void pollLive();
+      else if (modeRef.current === "demo") pollDemo();
+    }, POLL_MS);
+    return () => clearInterval(id);
+  }, [mode, pollLive, pollDemo]);
+
+  const resetWatch = useCallback(() => {
+    tradesRef.current = new Map();
+    scoresRef.current = new Map();
+    seenRef.current = new Set();
+    activityTriedRef.current = new Set();
+    setScores([]);
+    setFirstSeen({});
+    setActivity({});
+    setSelected(null);
+    setMemo({ kind: "idle" });
+    setPollCount(0);
+    setRateLimited(0);
+    setLastCheckAt(null);
+    setLiveNote(null);
+  }, []);
+
+  /** Start watching a coin. Called automatically when a valid CA is pasted. No button. */
+  const startScan = useCallback(
+    async (mint: string) => {
+      if (mintRef.current === mint && modeRef.current !== "idle") return;
+      mintRef.current = mint;
+      resetWatch();
+      setBusy(true);
+      setError(null);
+      setDemoOffer(false);
+      setMode("live");
+      modeRef.current = "live";
+      try {
+        const resolved = await resolveCoin(mint);
+        setCoin(resolved);
+        coinRef.current = resolved;
+        // First poll right away, then the 10 second beat takes over.
+        const trades = await fetchTrades(resolved.pool.address);
+        const changed = new Set<string>();
+        for (const t of trades) {
+          if (!tradesRef.current.has(t.txHash)) {
+            tradesRef.current.set(t.txHash, t);
+            changed.add(t.wallet);
+          }
+        }
+        const candles = await fetchOhlcvHour(resolved.pool.address, 48);
+        const falls = new Map<string, number | null>();
+        const byWallet = groupByWallet([...tradesRef.current.values()]);
+        for (const address of changed) {
+          const list = byWallet.get(address) ?? [];
+          const sells = list.filter((t) => t.kind === "sell");
+          if (sells.length === 0) continue;
+          const main = sells.reduce((a, t) =>
+            t.tokenAmount > a.tokenAmount ? t : a
+          );
+          falls.set(address, priceFallAfterSell(candles, main.ts));
+        }
+        const ranked = rebuild(changed, falls);
+        fetchDeepForTop(ranked);
+        setLastCheckAt(Date.now());
+        setPollCount(1);
+      } catch (e) {
+        setError(
+          e instanceof Error
+            ? e.message
+            : "I could not find that coin. Check the address and try again."
+        );
+        setMode("idle");
+        modeRef.current = "idle";
+        if (mint === ANSEM_MINT) setDemoOffer(true);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [rebuild, fetchDeepForTop, resetWatch]
+  );
+
+  /** Demo mode: the verified ANSEM feed, replayed live on the 10 second beat. */
+  const startDemo = useCallback(() => {
+    mintRef.current = DEMO_MINT;
+    resetWatch();
+    setError(null);
+    setDemoOffer(false);
+    demoStageRef.current = 1;
+    setDemoStage(1);
+    setCoin({
+      mint: DEMO_MINT,
+      pool: {
+        address: DEMO_POOL,
+        name: "ANSEM / SOL",
+        baseSymbol: DEMO_SYMBOL,
+        baseAddress: DEMO_MINT,
+        priceUsd: 0.01594,
+        createdAt: "2026-06-16T21:05:48Z",
+      },
+      pools: [],
+    });
+    setMode("demo");
+    modeRef.current = "demo";
+    const changed = new Set<string>();
+    for (const t of DEMO_STAGE_1) {
+      if (!tradesRef.current.has(t.txHash)) {
+        tradesRef.current.set(t.txHash, t);
+        changed.add(t.wallet);
+      }
+    }
+    const ranked = rebuild(changed, new Map());
+    fetchDeepForTop(ranked);
+    setLastCheckAt(Date.now());
+    setPollCount(1);
+  }, [rebuild, fetchDeepForTop, resetWatch]);
+
+  // Auto start: the moment a valid CA (or pump.fun link) is pasted,
+  // the scan starts by itself. No button, no extra step.
+  const inputTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onInput = useCallback(
+    (value: string) => {
+      setInput(value);
+      if (inputTimer.current) clearTimeout(inputTimer.current);
+      const mint = extractMint(value);
+      if (!mint) return;
+      inputTimer.current = setTimeout(() => {
+        void startScan(mint);
+      }, 500);
+    },
+    [startScan]
+  );
+
+  const stopWatching = useCallback(() => {
+    setMode("idle");
+    modeRef.current = "idle";
+    mintRef.current = null;
+    setCoin(null);
+    setInput("");
+  }, []);
+
+  const saveReport = useCallback(async (w: WalletScore) => {
+    const c = coinRef.current;
+    if (!c) return;
+    setMemo({ kind: "sending" });
+    try {
+      const res = await sendScoreMemo({
+        mint: c.mint,
+        symbol: c.pool.baseSymbol || "TOKEN",
+        wallet: w.address,
+        score: w.score,
+        level: w.level,
+      });
+      setMemo({ kind: "saved", signature: res.signature });
+    } catch (e) {
+      if (e instanceof NeedsFundsError) {
+        setMemo({ kind: "needs-funds", address: e.address });
+      } else {
+        setMemo({
+          kind: "error",
+          text: e instanceof Error ? e.message : "Could not save the report.",
+        });
+      }
+    }
+  }, []);
+
+  const watching = mode !== "idle";
+  const secsAgo =
+    lastCheckAt === null ? null : Math.max(0, Math.floor((now - lastCheckAt) / 1000));
+  const highWallets = scores.filter((s) => s.level === "HIGH");
+  // The danger banner shows the most recently entered HIGH wallet.
+  const bannerWallet =
+    highWallets.length > 0
+      ? [...highWallets].sort(
+          (a, b) => (firstSeen[b.address] ?? 0) - (firstSeen[a.address] ?? 0)
+        )[0]
+      : null;
+  const selectedScore = selected
+    ? (scores.find((s) => s.address === selected) ?? null)
+    : null;
+  const selectedTrades = selected
+    ? [...(tradesRef.current.values())]
+        .filter((t) => t.wallet === selected)
+        .sort((a, b) => b.ts - a.ts)
+    : [];
+
+  return (
+    <div
+      style={{
+        minHeight: "100dvh",
+        maxWidth: 480,
+        margin: "0 auto",
+        padding: "16px 16px 96px",
+        background: "transparent",
+      }}
+    >
+      <header
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          marginBottom: 16,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Shield size={40} />
+          <div>
+            <div
+              className="font-display"
+              style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.1, color: GOLD_BRIGHT, letterSpacing: "0.14em" }}
+            >
+              AEGIS
+            </div>
+            <div style={{ fontSize: 12, color: MUTED }}>
+              Who is inside this coin, and how risky are they?
+            </div>
+          </div>
+        </div>
+        <WalletButton />
+      </header>
+
+      {/* Hero: the shield that protects you. Shown until a coin is being watched. */}
+      {!watching && (
+        <div
+          className="fade-up"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            textAlign: "center",
+            padding: "12px 0 4px",
+          }}
+        >
+          <Shield size={92} withLaurel />
+          <div
+            className="font-display"
+            style={{
+              fontSize: 30,
+              fontWeight: 900,
+              letterSpacing: "0.22em",
+              color: GOLD_BRIGHT,
+              marginTop: 12,
+              lineHeight: 1,
+            }}
+          >
+            AEGIS
+          </div>
+          <div style={{ fontSize: 14, lineHeight: 1.5, color: MUTED, marginTop: 8, maxWidth: 320 }}>
+            The shield that watches the wallets inside a coin, so you are
+            never the last one holding it.
+          </div>
+          <div
+            aria-hidden="true"
+            style={{ width: 120, height: 1, background: GOLD_DEEP, marginTop: 16 }}
+          />
+        </div>
+      )}
+
+      {/* One paste field. Paste the CA and the scan starts by itself. */}
+      <div className="fade-up">
+        <label
+          htmlFor="ca-input"
+          style={{ fontSize: 15, fontWeight: 700, color: INK }}
+        >
+          Paste a coin address
+        </label>
+        <input
+          id="ca-input"
+          data-testid="ca-input"
+          value={input}
+          onChange={(e) => onInput(e.target.value)}
+          onPaste={(e) => {
+            const pasted = e.clipboardData.getData("text");
+            const mint = extractMint(pasted);
+            if (mint) {
+              setTimeout(() => void startScan(mint), 0);
+            }
+          }}
+          placeholder="Paste a pump.fun coin address or link"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          style={{
+            display: "block",
+            width: "100%",
+            minHeight: 52,
+            marginTop: 8,
+            padding: "12px 14px",
+            borderRadius: 12,
+            border: `1px solid ${LINE}`,
+            fontSize: 15,
+            background: "#171310",
+            color: INK,
+          }}
+        />
+        <p style={{ fontSize: 13, lineHeight: 1.5, color: MUTED, margin: "8px 0 0" }}>
+          Paste and it starts scanning on its own. No buttons, no setup.
+          Live while this page is open.
+        </p>
+        <button
+          data-testid="try-demo"
+          onClick={startDemo}
+          className="press"
+          style={{
+            minHeight: 44,
+            marginTop: 10,
+            border: "none",
+            background: "none",
+            color: GOLD_BRIGHT,
+            fontWeight: 700,
+            fontSize: 14,
+            cursor: "pointer",
+            padding: 0,
+            textAlign: "left",
+          }}
+        >
+          See how it works with demo data (ANSEM, verified)
+        </button>
+      </div>
+
+      {busy && (
+        <div
+          data-testid="scanning"
+          style={{ marginTop: 16, fontSize: 15, color: MUTED }}
+        >
+          Finding the coin and its wallets...
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            marginTop: 16,
+            background: "#2a0f0d",
+            border: "1px solid #5b1a1a",
+            borderRadius: 12,
+            padding: "12px 14px",
+            fontSize: 14,
+            lineHeight: 1.5,
+            color: INK,
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {demoOffer && (
+        <div
+          style={{
+            marginTop: 16,
+            background: "#241a08",
+            border: `1px solid ${GOLD_DEEP}`,
+            borderRadius: 12,
+            padding: "14px 16px",
+            fontSize: 14,
+            lineHeight: 1.5,
+            color: INK,
+          }}
+        >
+          Live data is not available right now. You can still see how it
+          works with the verified ANSEM demo.
+          <button
+            data-testid="show-demo"
+            onClick={startDemo}
+            className="press"
+            style={{
+              display: "block",
+              marginTop: 10,
+              minHeight: 44,
+              width: "100%",
+              borderRadius: 10,
+              border: `1px solid ${GOLD}`,
+              background: "transparent",
+              color: GOLD_BRIGHT,
+              fontWeight: 700,
+              fontSize: 15,
+              cursor: "pointer",
+            }}
+          >
+            Show me with demo data
+          </button>
+        </div>
+      )}
+
+      {watching && coin && (
+        <div className="fade-up" style={{ marginTop: 20 }}>
+          {/* Live state, plainly shown. */}
+          <div
+            data-testid="watching-state"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              fontSize: 14,
+              fontWeight: 700,
+              color: INK,
+            }}
+          >
+            <span
+              style={{
+                width: 10,
+                height: 10,
+                borderRadius: "50%",
+                background: "#7ba05b",
+                flexShrink: 0,
+              }}
+            />
+            Watching - last check {secsAgo === null ? "just now" : `${secsAgo}s ago`}
+          </div>
+          <div
+            data-testid="tracked-count"
+            style={{ fontSize: 13, color: MUTED, marginTop: 4, lineHeight: 1.5 }}
+          >
+            {scores.length} wallets tracked - {coin.pool.baseSymbol || "Token"} -{" "}
+            {pollCount} checks so far, one every 10 seconds
+            {mode === "demo"
+              ? " - Demo data"
+              : STATIC_HOST
+                ? " - Data by GeckoTerminal (CoinGecko)"
+                : " - Data by CoinGecko API"}
+            {rateLimited > 0 ? ` - slowed down ${rateLimited} time(s), still watching` : ""}
+          </div>
+          <div style={{ fontSize: 12, color: MUTED, marginTop: 4 }}>
+            Live while this page is open. No alerts when the app is closed.
+          </div>
+          {liveNote && (
+            <div style={{ fontSize: 13, color: MUTED, marginTop: 8 }}>{liveNote}</div>
+          )}
+
+          {/* Danger banner: a warning, not a toast. Deep red, gold, monumental. */}
+          {bannerWallet && (
+            <div
+              data-testid="danger-banner"
+              role="alert"
+              style={{
+                marginTop: 14,
+                background: "linear-gradient(180deg, #7f1d1d 0%, #5b0f0f 100%)",
+                color: "#f2ead8",
+                border: `2px solid ${GOLD}`,
+                borderRadius: 14,
+                padding: "16px 16px 18px",
+                boxShadow: "0 0 0 1px #4a0f0f, 0 8px 24px rgba(0,0,0,0.45)",
+              }}
+            >
+              <div
+                aria-hidden="true"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  marginBottom: 10,
+                }}
+              >
+                <span style={{ flex: 1, height: 1, background: GOLD }} />
+                <span style={{ fontSize: 9, color: GOLD_BRIGHT }}>◆</span>
+                <span style={{ flex: 1, height: 1, background: GOLD }} />
+              </div>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+                <Shield size={44} />
+                <div
+                  className="font-display"
+                  style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.3, color: "#f2ead8" }}
+                >
+                  A high-risk wallet just entered this coin
+                </div>
+              </div>
+              <div style={{ fontSize: 14, lineHeight: 1.5, marginTop: 10, color: "#f2ead8" }}>
+                {bannerWallet.name ?? shortAddress(bannerWallet.address)} - score{" "}
+                {bannerWallet.score}/100 HIGH. {bannerWallet.reason}
+              </div>
+              <button
+                data-testid="banner-view-proof"
+                onClick={() => setSelected(bannerWallet.address)}
+                className="press"
+                style={{
+                  marginTop: 12,
+                  minHeight: 44,
+                  padding: "10px 16px",
+                  borderRadius: 10,
+                  border: `1px solid ${GOLD_BRIGHT}`,
+                  background: "transparent",
+                  color: GOLD_BRIGHT,
+                  fontWeight: 800,
+                  fontSize: 15,
+                  cursor: "pointer",
+                }}
+              >
+                See the proof
+              </button>
+            </div>
+          )}
+
+          {/* Wallet list, most dangerous at the top. */}
+          <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+            {scores.length === 0 && (
+              <div style={{ fontSize: 14, color: MUTED, lineHeight: 1.5 }}>
+                No wallets in this coin yet. Keep watching, new wallets will drop in here as they buy.
+              </div>
+            )}
+            {scores.map((w) => {
+              const isNew =
+                firstSeen[w.address] !== undefined &&
+                now - firstSeen[w.address] < NEW_BADGE_MS;
+              return (
+                <button
+                  key={w.address}
+                  data-testid={`wallet-row-${w.address.slice(0, 8)}`}
+                  onClick={() => {
+                    setSelected(w.address);
+                    setMemo({ kind: "idle" });
+                  }}
+                  className="press"
+                  style={{
+                    textAlign: "left",
+                    width: "100%",
+                    minHeight: 64,
+                    padding: "12px 14px",
+                    borderRadius: 12,
+                    border: `1px solid ${LINE}`,
+                    background: "#171310",
+                    cursor: "pointer",
+                  }}
+                >
+                  <span style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
+                    <span style={{ fontSize: 15, fontWeight: 800, color: INK }}>
+                      {w.name ?? shortAddress(w.address)}
+                      {isNew && (
+                        <span
+                          data-testid={`wallet-new-${w.address.slice(0, 8)}`}
+                          style={{
+                            marginLeft: 8,
+                            fontSize: 11,
+                            fontWeight: 800,
+                            color: "#171310",
+                            background: GOLD,
+                            borderRadius: 999,
+                            padding: "2px 8px",
+                          }}
+                        >
+                          JUST ENTERED
+                        </span>
+                      )}
+                    </span>
+                    <span style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                      <span className="font-display" style={{ fontSize: 22, fontWeight: 800, color: GOLD_BRIGHT }}>
+                        {w.score === null ? "-" : w.score}
+                      </span>
+                      {w.level && (
+                        <span
+                          style={{
+                            ...levelStyle(w.level),
+                            fontSize: 12,
+                            fontWeight: 800,
+                            borderRadius: 999,
+                            padding: "4px 10px",
+                          }}
+                        >
+                          {w.level}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <span style={{ display: "block", fontSize: 13, color: MUTED, lineHeight: 1.45, marginTop: 4 }}>
+                    {w.reason}
+                    {w.partial && w.parts.d === null ? " Not enough data for one part of the score." : ""}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Proof view for the tapped wallet. */}
+          {selectedScore && (
+            <div
+              data-testid="wallet-detail"
+              className="fade-up"
+              style={{
+                marginTop: 16,
+                border: `1px solid ${LINE}`,
+                borderRadius: 16,
+                padding: 16,
+                background: "#14100c",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
+                <div>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: INK }}>
+                    {selectedScore.name ?? shortAddress(selectedScore.address)}
+                  </div>
+                  <div style={{ fontSize: 12, color: MUTED, wordBreak: "break-all", marginTop: 2 }}>
+                    {selectedScore.address}
+                  </div>
+                  {selectedScore.nameNote && (
+                    <div style={{ fontSize: 12, color: MUTED, marginTop: 4, lineHeight: 1.5 }}>
+                      {selectedScore.nameNote}
+                    </div>
+                  )}
+                </div>
+                <span
+                  style={{
+                    ...levelStyle(selectedScore.level),
+                    fontSize: 13,
+                    fontWeight: 800,
+                    borderRadius: 999,
+                    padding: "6px 12px",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  <span className="font-display">{selectedScore.score}/100</span> {selectedScore.level}
+                </span>
+              </div>
+
+              <p style={{ fontSize: 14, lineHeight: 1.55, color: INK, margin: "12px 0 0" }}>
+                {selectedScore.reason}
+              </p>
+              <p style={{ fontSize: 13, lineHeight: 1.55, color: MUTED, margin: "8px 0 0" }}>
+                This is a pattern score, not an accusation. It measures how
+                this wallet sold, nothing else. It does not prove intent.
+              </p>
+
+              <h3 className="font-display" style={{ fontSize: 15, fontWeight: 800, margin: "16px 0 8px", color: GOLD_BRIGHT }}>
+                How the score is built
+              </h3>
+              <div style={{ fontSize: 14, lineHeight: 1.7, color: INK }}>
+                <div>
+                  Sold most of it fast:{" "}
+                  {selectedScore.parts.d === null
+                    ? "not enough data - its sells here are bigger than its buys, so its starting balance is unknown"
+                    : `${Math.round(selectedScore.parts.d * 100)}% of the score part (30 points max)`}
+                </div>
+                <div>
+                  Price fell after the main sell:{" "}
+                  {selectedScore.parts.f === null
+                    ? "not checked yet"
+                    : `${selectedScore.parts.f.toFixed(1)}% fall (40 points max)`}
+                </div>
+                <div>
+                  Exited 5 or more coins in one 4 hour window:{" "}
+                  {selectedScore.parts.bChecked
+                    ? selectedScore.parts.b === 1
+                      ? "yes (20 points)"
+                      : "no (0 points)"
+                    : "not checked in this scan - deeper history is only fetched for the top wallets"}
+                </div>
+                <div>
+                  Usual hold under 24 hours:{" "}
+                  {selectedScore.parts.h === 1 ? "yes (10 points)" : "no (0 points)"}
+                </div>
+                <div>
+                  Hold time here:{" "}
+                  {selectedScore.evidence.holdMs !== null
+                    ? `${Math.round(selectedScore.evidence.holdMs / 60000)} minutes from first buy to selling 80%`
+                    : "did not sell 80% in this window"}
+                </div>
+                {selectedScore.verifiedCase && (
+                  <div style={{ marginTop: 8, fontSize: 13, color: MUTED, lineHeight: 1.5 }}>
+                    Verified case, 24 Nov 2026: 87.5M ANSEM sold 08:57 to 10:08 UTC for about 21,520 SOL, price fell 46.6% in the hour, 124 coins exited in the same session, hold about 161 days. Ansem says the wallet was hacked through his Bullpen profile; others dispute it. The score shows the selling only.
+                  </div>
+                )}
+                {activity[selectedScore.address] !== undefined && (
+                  <div style={{ marginTop: 4 }}>
+                    Recent onchain activity: {activity[selectedScore.address]} transactions in its latest history.
+                  </div>
+                )}
+              </div>
+
+              <h3 className="font-display" style={{ fontSize: 15, fontWeight: 800, margin: "16px 0 8px", color: GOLD_BRIGHT }}>
+                The trades ({selectedScore.evidence.tradeCount})
+              </h3>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {selectedTrades.slice(0, 10).map((t) => (
+                  <a
+                    key={t.txHash}
+                    href={`https://explorer.solana.com/tx/${t.txHash}?cluster=mainnet`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      display: "block",
+                      minHeight: 44,
+                      fontSize: 13,
+                      lineHeight: 1.5,
+                      color: INK,
+                      textDecoration: "none",
+                      border: `1px solid ${LINE}`,
+                      borderRadius: 10,
+                      padding: "8px 10px",
+                      background: "#171310",
+                    }}
+                  >
+                    <span style={{ fontWeight: 800, color: t.kind === "sell" ? "#e0654f" : "#7ba05b" }}>
+                      {t.kind === "sell" ? "SELL" : "BUY"}
+                    </span>{" "}
+                    {fmtAmount(t.tokenAmount)} {coin.pool.baseSymbol || "tokens"} at{" "}
+                    {fmtPrice(t.priceUsd)} - {fmtTime(t.ts)}
+                    <span style={{ display: "block", color: MUTED, fontSize: 12 }}>
+                      {t.txHash.slice(0, 12)}... tap to see it on Solana Explorer
+                    </span>
+                  </a>
+                ))}
+                {selectedTrades.length === 0 && (
+                  <div style={{ fontSize: 13, color: MUTED }}>
+                    No trades in this coin yet.
+                  </div>
+                )}
+              </div>
+
+              <button
+                data-testid="save-report"
+                onClick={() => void saveReport(selectedScore)}
+                disabled={memo.kind === "sending"}
+                className="press"
+                style={{
+                  marginTop: 16,
+                  minHeight: 48,
+                  width: "100%",
+                  borderRadius: 12,
+                  border: "none",
+                  background: GOLD,
+                  color: "#171310",
+                  fontWeight: 800,
+                  fontSize: 15,
+                  cursor: "pointer",
+                }}
+              >
+                {memo.kind === "sending" ? "Saving..." : "Save this report on Solana (devnet)"}
+              </button>
+              {memo.kind === "saved" && (
+                <div style={{ marginTop: 10, fontSize: 14, lineHeight: 1.5 }}>
+                  Saved.{" "}
+                  <a
+                    data-testid="memo-explorer-link"
+                    href={explorerTxUrl(memo.signature)}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: GOLD_BRIGHT, fontWeight: 700 }}
+                  >
+                    See it on Solana Explorer
+                  </a>
+                </div>
+              )}
+              {memo.kind === "needs-funds" && (
+                <div
+                  role="alert"
+                  data-testid="memo-needs-funds"
+                  style={{
+                    marginTop: 10,
+                    background: "#241a08",
+                    border: `1px solid ${GOLD_DEEP}`,
+                    borderRadius: 12,
+                    padding: "12px 14px",
+                    fontSize: 14,
+                    lineHeight: 1.5,
+                    color: INK,
+                  }}
+                >
+                  No devnet SOL to pay the record fee. Send a little devnet
+                  SOL to this address, then try again: {memo.address}
+                </div>
+              )}
+              {memo.kind === "error" && (
+                <div role="alert" style={{ marginTop: 10, fontSize: 14, color: "#e0654f" }}>
+                  {memo.text}
+                </div>
+              )}
+              <button
+                onClick={() => setSelected(null)}
+                className="press"
+                style={{
+                  marginTop: 10,
+                  minHeight: 44,
+                  width: "100%",
+                  border: "none",
+                  background: "none",
+                  color: MUTED,
+                  fontSize: 15,
+                  cursor: "pointer",
+                }}
+              >
+                Close
+              </button>
+            </div>
+          )}
+
+          <button
+            data-testid="stop-watching"
+            onClick={stopWatching}
+            className="press"
+            style={{
+              marginTop: 20,
+              minHeight: 44,
+              width: "100%",
+              border: "none",
+              background: "none",
+              color: MUTED,
+              fontSize: 15,
+              cursor: "pointer",
+            }}
+          >
+            Stop watching this coin
+          </button>
+        </div>
+      )}
+
+      {!watching && (
+        <div style={{ marginTop: 24, fontSize: 14, lineHeight: 1.6, color: MUTED }}>
+          <p style={{ margin: "0 0 8px" }}>
+            <strong style={{ color: INK }}>What it does.</strong> Copy trading
+            goes wrong when you copy the wrong people. This shows you, before
+            you buy, which wallets inside a coin have a habit of selling
+            almost everything fast and crashing the price after.
+          </p>
+          <p style={{ margin: "0 0 8px" }}>
+            <strong style={{ color: INK }}>What a score is.</strong> A pattern
+            score from 0 to 100, built from that wallet's own trades: how much
+            it sold and how fast, how far the price fell after its main sell,
+            whether it exited lots of coins at once, and how long it usually
+            holds. Every score shows its proof.
+          </p>
+          <p style={{ margin: 0 }}>
+            <strong style={{ color: INK }}>What it is not.</strong> It is not
+            an accusation, and it does not prove intent. A name shows only
+            when the wallet was published or confirmed in public. Unnamed
+            wallets still show their score.
+          </p>
+        </div>
+      )}
+
+      <div style={{ marginTop: 32 }}>
+        <div className="carved-rule" aria-hidden="true">
+          <span>◆</span>
+        </div>
+        <div style={{ fontSize: 12, color: MUTED, textAlign: "center", marginTop: 16, lineHeight: 1.5 }}>
+          Demo. No real money moves. Data by CoinGecko API on the live server, by GeckoTerminal (CoinGecko) on the static host. Live while this page is open only.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Page() {
+  return (
+    <SolanaWalletProvider>
+      <App />
+    </SolanaWalletProvider>
+  );
+}

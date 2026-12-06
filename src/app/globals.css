@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+/* Aegis. Roman theme. Dark marble and obsidian, gold and ivory,
+   stone-carved feel. Trajan-style Roman serif for display type,
+   clean sans for body and numbers. Phone first, performant: the
+   marble is flat colour with one soft vignette, no heavy effects. */
+
+:root {
+  --aegis-bg: #0d0b09;
+  --aegis-stone: #171310;
+  --aegis-stone-deep: #14100c;
+  --aegis-gold: #c9a227;
+  --aegis-gold-bright: #e3c565;
+  --aegis-gold-deep: #8c6d1f;
+  --aegis-line: #3a2f1e;
+  --aegis-ivory: #f2ead8;
+  --aegis-muted: #a89f8a;
+  --aegis-red: #7f1d1d;
+  --aegis-red-deep: #4a0f0f;
+  --aegis-red-bright: #e0654f;
+  --aegis-green: #7ba05b;
+  --aegis-green-soft: #16241a;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--aegis-bg);
+  color: var(--aegis-ivory);
+  font-family: var(--font-body), -apple-system, BlinkMacSystemFont,
+    "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* One soft vignette over the obsidian, like light falling on
+   dark marble. Static, no animation, costs nothing. */
+body {
+  background-image: radial-gradient(
+    ellipse 120% 60% at 50% 0%,
+    rgba(201, 162, 39, 0.07),
+    transparent 70%
+  );
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+::selection {
+  background: var(--aegis-gold);
+  color: var(--aegis-bg);
+}
+
+/* Roman display type: the carved-stone serif for the name, the
+   score, and headings. */
+.font-display {
+  font-family: var(--font-display), "Cinzel", Georgia, "Times New Roman",
+    serif;
+  letter-spacing: 0.04em;
+}
+
+/* Gold focus ring on the paste field. */
+#ca-input:focus {
+  border-color: var(--aegis-gold);
+  outline: 2px solid rgba(201, 162, 39, 0.35);
+  outline-offset: 1px;
+}
+
+/* Carved-stone divider: a thin gold rule with a diamond at its
+   centre. Used above the footer. */
+.carved-rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--aegis-gold);
+}
+.carved-rule::before,
+.carved-rule::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--aegis-gold-deep);
+}
+.carved-rule span {
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* Apple press state: instant feedback on pointer down, 0.97 scale. */
+.press {
+  transition: transform 100ms ease-out, background-color 150ms ease-out,
+    opacity 150ms ease-out;
+}
+.press:active {
+  transform: scale(0.97);
+}
+
+/* Subtle card entrance only. No clutter, no glass, no gradient text. */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fade-up {
+  animation: fadeUp 300ms ease-out both;
+}
+.fade-up-1 {
+  animation-delay: 60ms;
+}
+.fade-up-2 {
+  animation-delay: 120ms;
+}
+.fade-up-3 {
+  animation-delay: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-up,
+  .fade-up-1,
+  .fade-up-2,
+  .fade-up-3 {
+    animation: none;
+  }
+  .press {
+    transition: none;
+  }
+}
