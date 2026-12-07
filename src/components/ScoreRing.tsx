@@ -51,7 +51,11 @@ export default function ScoreRing({
 
   const frac = score === null ? 0 : score / 100;
   const color =
-    level === "HIGH" ? "#e0654f" : level === "MEDIUM" ? "#e3c565" : "#7ba05b";
+    level === "HIGH"
+      ? "var(--aegis-red-bright)"
+      : level === "MEDIUM"
+        ? "var(--aegis-gold-bright)"
+        : "var(--aegis-green)";
   const offset = C * (1 - frac);
 
   return (
@@ -72,7 +76,7 @@ export default function ScoreRing({
           cy={26}
           r={R}
           fill="none"
-          stroke="#3a2f1e"
+          stroke="var(--aegis-line)"
           strokeWidth={3.5}
         />
         {motionOn ? (
@@ -118,7 +122,7 @@ export default function ScoreRing({
           justifyContent: "center",
           fontSize: 19,
           fontWeight: 800,
-          color: "#e3c565",
+          color: "var(--aegis-gold-bright)",
         }}
       >
         {shown === null ? "-" : shown}

@@ -14,21 +14,25 @@ import {
 } from "@solana/wallet-adapter-base";
 import { shortAddress } from "../lib/solana";
 
-const GOLD = "#c9a227";
-const GOLD_BRIGHT = "#e3c565";
-const MUTED = "#a89f8a";
-const STONE = "#171310";
-const LINE = "#3a2f1e";
+const GOLD = "var(--aegis-gold)";
+const GOLD_BRIGHT = "var(--aegis-gold-bright)";
+const MUTED = "var(--aegis-muted)";
+const STONE = "var(--aegis-stone)";
+const LINE = "var(--aegis-line)";
+const INK = "var(--aegis-ivory)";
+const ERROR_BG = "var(--aegis-error-bg)";
+const ERROR_BORDER = "var(--aegis-error-border)";
+const SCRIM = "var(--aegis-scrim)";
 
 const btn: React.CSSProperties = {
   minHeight: 44,
-  padding: "10px 16px",
+  padding: "10px 12px",
   borderRadius: 999,
   border: `1px solid ${GOLD}`,
   background: STONE,
   color: GOLD_BRIGHT,
   fontWeight: 700,
-  fontSize: 15,
+  fontSize: 14,
   cursor: "pointer",
 };
 
@@ -167,7 +171,7 @@ export default function WalletButton() {
           style={{
             position: "fixed",
             inset: 0,
-            background: "rgba(13, 11, 9, 0.75)",
+            background: SCRIM,
             display: "flex",
             alignItems: "flex-end",
             justifyContent: "center",
@@ -183,7 +187,7 @@ export default function WalletButton() {
               maxWidth: 480,
               borderRadius: "20px 20px 0 0",
               padding: "24px 20px 32px",
-              color: "#f2ead8",
+              color: INK,
             }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -213,14 +217,14 @@ export default function WalletButton() {
                 role="alert"
                 data-testid="wallet-error"
                 style={{
-                  background: "#2a0f0d",
-                  border: "1px solid #5b1a1a",
+                  background: ERROR_BG,
+                  border: `1px solid ${ERROR_BORDER}`,
                   borderRadius: 12,
                   padding: "12px 14px",
                   marginBottom: 12,
                   fontSize: 14,
                   lineHeight: 1.5,
-                  color: "#f2ead8",
+                  color: INK,
                 }}
               >
                 {error.text}{" "}

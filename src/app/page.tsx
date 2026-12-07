@@ -15,12 +15,40 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
+import { motion, MotionConfig, useInView } from "motion/react";
 import WalletButton from "../components/WalletButton";
 import ShieldMotion from "../components/ShieldMotion";
+import TempleScene from "../components/TempleScene";
 import ScoreRing from "../components/ScoreRing";
 import GoldDust from "../components/GoldDust";
-import { GOLD, GOLD_BRIGHT, GOLD_DEEP, INK, LINE, MUTED } from "../components/ui";
+import Magnetic from "../components/Magnetic";
+import CursorGlow from "../components/CursorGlow";
+import SmoothScroll from "../components/SmoothScroll";
+import {
+  BANNER_BG,
+  BANNER_SHADOW,
+  BANNER_TEXT,
+  ERROR_BG,
+  ERROR_BORDER,
+  GOLD,
+  GOLD_BRIGHT,
+  GOLD_DEEP,
+  INK,
+  LINE,
+  MUTED,
+  NOTE_BG,
+  PILL_HIGH_BG,
+  PILL_HIGH_FG,
+  PILL_LOW_BG,
+  PILL_LOW_BORDER,
+  PILL_LOW_FG,
+  PILL_MED_BG,
+  PILL_MED_FG,
+  RIGHT,
+  SURFACE,
+  SURFACE_STRONG,
+  WRONG,
+} from "../components/ui";
 import {
   STATIC_HOST,
   extractMint,
@@ -77,10 +105,10 @@ type MemoState =
 
 function levelStyle(level: string | null): React.CSSProperties {
   if (level === "HIGH")
-    return { background: "#4a0f0f", color: "#f5c6bb", border: `1px solid ${GOLD}` };
+    return { background: PILL_HIGH_BG, color: PILL_HIGH_FG, border: `1px solid ${GOLD}` };
   if (level === "MEDIUM")
-    return { background: "#2b1d07", color: "#e8c87a", border: `1px solid ${GOLD_DEEP}` };
-  return { background: "#16241a", color: "#a8c69f", border: "1px solid #3f5a40" };
+    return { background: PILL_MED_BG, color: PILL_MED_FG, border: `1px solid ${GOLD_DEEP}` };
+  return { background: PILL_LOW_BG, color: PILL_LOW_FG, border: `1px solid ${PILL_LOW_BORDER}` };
 }
 
 function fmtTime(ts: number): string {
@@ -95,6 +123,48 @@ function fmtAmount(n: number): string {
   // Small amounts never round to 0.
   if (n >= 0.01) return n.toFixed(2).replace(/0$/, "");
   return n.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+/** One bar in the "How a score is built" section: the bar fills
+ * to its weight when the section scrolls into view, and renders
+ * full at once when motion is off. The weights are the real
+ * ones from the score: 40, 30, 20, 10. */
+function ScoreBar({
+  label,
+  points,
+  pct,
+  motionOn,
+}: {
+  label: string;
+  points: number;
+  pct: string;
+  motionOn: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { once: true, margin: "-60px" });
+  return (
+    <div ref={ref} style={{ marginTop: 14 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          gap: 10,
+          fontSize: 14,
+          color: INK,
+        }}
+      >
+        <span>{label}</span>
+        <span style={{ fontWeight: 800, whiteSpace: "nowrap" }}>{points} points</span>
+      </div>
+      <div className="score-bar-track" style={{ marginTop: 6 }}>
+        <div
+          data-testid={`score-bar-${points}`}
+          className={`score-bar-fill${inView || !motionOn ? " in" : ""}`}
+          style={{ "--bar-w": pct } as React.CSSProperties}
+        />
+      </div>
+    </div>
+  );
 }
 
 function App() {
@@ -123,6 +193,29 @@ function App() {
   const [motionOverride, setMotionOverride] = useState<boolean | null>(null);
   const [systemReduced, setSystemReduced] = useState(false);
   const motionOn = motionOverride ?? !systemReduced;
+
+  // Theme: night temple or day temple. The saved choice wins;
+  // with no saved choice the system preference wins (the boot
+  // script in layout.tsx already set data-theme before first
+  // paint, and this reads that same value back). The toggle only
+  // changes colours: it is never a motion authority.
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  useEffect(() => {
+    const attr = document.documentElement.getAttribute("data-theme");
+    if (attr === "light" || attr === "dark") setTheme(attr);
+  }, []);
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try {
+        localStorage.setItem("aegis-theme", next);
+      } catch {
+        // Storage unavailable: the choice lasts for this visit only.
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     try {
@@ -566,26 +659,50 @@ function App() {
     : [];
 
   return (
-    <div
-      data-motion={motionOn ? "on" : "off"}
-      style={{
-        minHeight: "100dvh",
-        maxWidth: 480,
-        margin: "0 auto",
-        padding: "16px 16px 96px",
-        background: "transparent",
-      }}
-    >
+    <>
+      {/* The temple sits behind the content (haze and statue) and
+         frames it in front (the columns). It is a sibling of the
+         content column, so its layers stack cleanly against it.
+         The theme picks the sky: night temple or day temple. */}
+      <TempleScene motionOn={motionOn} theme={theme} />
+      {/* Smooth scrolling (Lenis, wheel only) and the cursor
+         glow: both switch off with motion, both cost nothing on
+         touch. The grain is a fixed noise layer over everything,
+         barely there, so the marble never reads as flat colour. */}
+      <SmoothScroll motionOn={motionOn} />
+      <CursorGlow motionOn={motionOn} theme={theme} />
+      <div className="grain" aria-hidden="true" />
+      <div
+        data-motion={motionOn ? "on" : "off"}
+        style={{
+          position: "relative",
+          zIndex: 1,
+          minHeight: "100dvh",
+          maxWidth: 480,
+          margin: "0 auto",
+          padding: "16px 16px 96px",
+          background: "transparent",
+        }}
+      >
       <header
         style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 12,
+          /* The row must fit a 390px phone (358 of content
+             width): with all three buttons labelled it ran 56px
+             over and the wallet button stuck out sideways, so
+             the gaps and paddings below are trimmed to fit, the
+             theme word hides on narrow screens (see
+             .theme-toggle-label in globals.css), and the row
+             wraps rather than overflows if a font ever renders
+             wider than measured. */
+          gap: 10,
+          flexWrap: "wrap",
           marginBottom: 16,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {/* Shield up: the header shield rises and glows each time
              a new scan starts (keyed by the watched coin). */}
           <span
@@ -615,31 +732,76 @@ function App() {
             </div>
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          {/* Theme toggle: night temple or day temple. The saved
+             choice wins; with no saved choice the system
+             preference wins. Drawn sun and moon, no emoji. The
+             word hides on a phone (see .theme-toggle-label):
+             the icon alone carries it there, and the aria-label
+             still says which way it goes. */}
+          <Magnetic motionOn={motionOn} testId="theme-toggle-magnetic">
+            <button
+              data-testid="theme-toggle"
+              onClick={toggleTheme}
+              aria-pressed={theme === "light"}
+              aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+              className="press"
+              style={{
+                minHeight: 44,
+                minWidth: 44,
+                padding: "10px 10px",
+                borderRadius: 10,
+                border: `1px solid ${LINE}`,
+                background: "transparent",
+                color: GOLD_BRIGHT,
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              {theme === "light" ? (
+                <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx={8} cy={8} r={3.4} fill="none" stroke="currentColor" strokeWidth={1.5} />
+                  <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M13 3l-1.4 1.4M4.4 11.6L3 13" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
+                </svg>
+              ) : (
+                <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M13.5 9.5A6 6 0 1 1 6.5 2.5a4.8 4.8 0 0 0 7 7Z" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
+                </svg>
+              )}
+              <span className="theme-toggle-label">{theme === "light" ? "Light" : "Dark"}</span>
+            </button>
+          </Magnetic>
           {/* In-app motion switch. On by default; once tapped it
              overrides the phone's Reduce Motion setting, and the
              choice is remembered. */}
-          <button
-            data-testid="motion-toggle"
-            onClick={toggleMotion}
-            aria-pressed={motionOn}
-            className="press"
-            style={{
-              minHeight: 44,
-              minWidth: 44,
-              padding: "10px 12px",
-              borderRadius: 10,
-              border: `1px solid ${LINE}`,
-              background: "transparent",
-              color: GOLD_BRIGHT,
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-            }}
-          >
-            Motion {motionOn ? "on" : "off"}
-          </button>
+          <Magnetic motionOn={motionOn} testId="motion-toggle-magnetic">
+            <button
+              data-testid="motion-toggle"
+              onClick={toggleMotion}
+              aria-pressed={motionOn}
+              className="press"
+              style={{
+                minHeight: 44,
+                minWidth: 44,
+                padding: "10px 10px",
+                borderRadius: 10,
+                border: `1px solid ${LINE}`,
+                background: "transparent",
+                color: GOLD_BRIGHT,
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Motion {motionOn ? "on" : "off"}
+            </button>
+          </Magnetic>
           <WalletButton />
         </div>
       </header>
@@ -660,7 +822,7 @@ function App() {
           padding: watching ? "4px 0 0" : "12px 0 4px",
         }}
       >
-        <GoldDust motionOn={motionOn} />
+        <GoldDust motionOn={motionOn} theme={theme} />
         <ShieldMotion
           size={watching ? 56 : 92}
           withLaurel
@@ -678,6 +840,10 @@ function App() {
                 letterSpacing: "0.22em",
                 color: GOLD_BRIGHT,
                 marginTop: 12,
+                /* The title sits over Athena's marble, so it
+                   carries the same read shadow as the demo link:
+                   dark in the night temple, an ivory halo by day. */
+                textShadow: "var(--aegis-read-shadow)",
                 lineHeight: 1,
               }}
             >
@@ -732,7 +898,9 @@ function App() {
             borderRadius: 12,
             border: `1px solid ${LINE}`,
             fontSize: 15,
-            background: "#171310",
+            // Slightly see-through: the temple shows through the
+            // field, so the scene is part of the UI, not behind it.
+            background: SURFACE,
             color: INK,
           }}
         />
@@ -743,7 +911,7 @@ function App() {
         <button
           data-testid="try-demo"
           onClick={startDemo}
-          className="press"
+          className="press demo-link"
           style={{
             minHeight: 44,
             marginTop: 10,
@@ -755,6 +923,17 @@ function App() {
             cursor: "pointer",
             padding: 0,
             textAlign: "left",
+            // Full width, so the line wraps inside the content
+            // column instead of running under the right pillar.
+            // A button needs white-space normal spelled out:
+            // the browser default keeps its label on one line.
+            // The dark shadow keeps the gold readable where the
+            // line ends over the statue's bright marble. In the
+            // day temple the class carries a soft ivory halo
+            // instead: same job, lighter sky.
+            display: "block",
+            width: "100%",
+            whiteSpace: "normal",
           }}
         >
           See how it works with demo data (ANSEM, verified)
@@ -775,8 +954,8 @@ function App() {
           role="alert"
           style={{
             marginTop: 16,
-            background: "#2a0f0d",
-            border: "1px solid #5b1a1a",
+            background: ERROR_BG,
+            border: `1px solid ${ERROR_BORDER}`,
             borderRadius: 12,
             padding: "12px 14px",
             fontSize: 14,
@@ -792,7 +971,7 @@ function App() {
         <div
           style={{
             marginTop: 16,
-            background: "#241a08",
+            background: NOTE_BG,
             border: `1px solid ${GOLD_DEEP}`,
             borderRadius: 12,
             padding: "14px 16px",
@@ -803,26 +982,28 @@ function App() {
         >
           Live data is not available right now. You can still see how it
           works with the verified ANSEM demo.
-          <button
-            data-testid="show-demo"
-            onClick={startDemo}
-            className="press"
-            style={{
-              display: "block",
-              marginTop: 10,
-              minHeight: 44,
-              width: "100%",
-              borderRadius: 10,
-              border: `1px solid ${GOLD}`,
-              background: "transparent",
-              color: GOLD_BRIGHT,
-              fontWeight: 700,
-              fontSize: 15,
-              cursor: "pointer",
-            }}
-          >
-            Show me with demo data
-          </button>
+          <Magnetic motionOn={motionOn} testId="show-demo-magnetic" fullWidth>
+            <button
+              data-testid="show-demo"
+              onClick={startDemo}
+              className="press"
+              style={{
+                display: "block",
+                marginTop: 10,
+                minHeight: 44,
+                width: "100%",
+                borderRadius: 10,
+                border: `1px solid ${GOLD}`,
+                background: "transparent",
+                color: GOLD_BRIGHT,
+                fontWeight: 700,
+                fontSize: 15,
+                cursor: "pointer",
+              }}
+            >
+              Show me with demo data
+            </button>
+          </Magnetic>
         </div>
       )}
 
@@ -846,12 +1027,24 @@ function App() {
                 width: 10,
                 height: 10,
                 borderRadius: "50%",
-                background: "#7ba05b",
+                background: RIGHT,
                 flexShrink: 0,
               }}
             />
             Watching - last check {secsAgo === null ? "just now" : `${secsAgo}s ago`}
           </div>
+          {/* The 10 second beat, drawn: a thin gold line that fills
+             between checks and restarts every time a check lands.
+             Keyed by the check count, so a new check replays it. */}
+          {motionOn && (
+            <div
+              data-testid="beat-progress"
+              aria-hidden="true"
+              style={{ marginTop: 8, height: 2, borderRadius: 2, background: LINE, overflow: "hidden" }}
+            >
+              <div key={pollCount} className="beat-fill" />
+            </div>
+          )}
           <div
             data-testid="tracked-count"
             style={{ fontSize: 13, color: MUTED, marginTop: 4, lineHeight: 1.5 }}
@@ -886,12 +1079,12 @@ function App() {
               className={motionOn ? "banner-slam" : undefined}
               style={{
                 marginTop: 14,
-                background: "linear-gradient(180deg, #7f1d1d 0%, #5b0f0f 100%)",
-                color: "#f2ead8",
+                background: BANNER_BG,
+                color: BANNER_TEXT,
                 border: `2px solid ${GOLD}`,
                 borderRadius: 14,
                 padding: "16px 16px 18px",
-                boxShadow: "0 0 0 1px #4a0f0f, 0 8px 24px rgba(0,0,0,0.45)",
+                boxShadow: BANNER_SHADOW,
               }}
             >
               <div
@@ -916,34 +1109,36 @@ function App() {
                 />
                 <div
                   className="font-display"
-                  style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.3, color: "#f2ead8" }}
+                  style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.3, color: BANNER_TEXT }}
                 >
                   A high-risk wallet just entered this coin
                 </div>
               </div>
-              <div style={{ fontSize: 14, lineHeight: 1.5, marginTop: 10, color: "#f2ead8" }}>
+              <div style={{ fontSize: 14, lineHeight: 1.5, marginTop: 10, color: BANNER_TEXT }}>
                 {bannerWallet.name ?? shortAddress(bannerWallet.address)} - score{" "}
                 {bannerWallet.score}/100 HIGH. {bannerWallet.reason}
               </div>
-              <button
-                data-testid="banner-view-proof"
-                onClick={() => setSelected(bannerWallet.address)}
-                className="press"
-                style={{
-                  marginTop: 12,
-                  minHeight: 44,
-                  padding: "10px 16px",
-                  borderRadius: 10,
-                  border: `1px solid ${GOLD_BRIGHT}`,
-                  background: "transparent",
-                  color: GOLD_BRIGHT,
-                  fontWeight: 800,
-                  fontSize: 15,
-                  cursor: "pointer",
-                }}
-              >
-                See the proof
-              </button>
+              <Magnetic motionOn={motionOn} testId="banner-proof-magnetic">
+                <button
+                  data-testid="banner-view-proof"
+                  onClick={() => setSelected(bannerWallet.address)}
+                  className="press"
+                  style={{
+                    marginTop: 12,
+                    minHeight: 44,
+                    padding: "10px 16px",
+                    borderRadius: 10,
+                    border: `1px solid ${GOLD_BRIGHT}`,
+                    background: "transparent",
+                    color: GOLD_BRIGHT,
+                    fontWeight: 800,
+                    fontSize: 15,
+                    cursor: "pointer",
+                  }}
+                >
+                  See the proof
+                </button>
+              </Magnetic>
             </div>
           )}
 
@@ -990,7 +1185,9 @@ function App() {
                     padding: "12px 14px",
                     borderRadius: 12,
                     border: `1px solid ${LINE}`,
-                    background: "#171310",
+                    // Slightly see-through, like the field: the
+                    // temple ghosts through the rows.
+                    background: SURFACE,
                     cursor: "pointer",
                     transformPerspective: 600,
                   }}
@@ -1057,7 +1254,7 @@ function App() {
                 border: `1px solid ${LINE}`,
                 borderRadius: 16,
                 padding: 16,
-                background: "#14100c",
+                background: SURFACE_STRONG,
               }}
             >
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
@@ -1180,10 +1377,10 @@ function App() {
                       border: `1px solid ${LINE}`,
                       borderRadius: 10,
                       padding: "8px 10px",
-                      background: "#171310",
+                      background: SURFACE,
                     }}
                   >
-                    <span style={{ fontWeight: 800, color: t.kind === "sell" ? "#e0654f" : "#7ba05b" }}>
+                    <span style={{ fontWeight: 800, color: t.kind === "sell" ? WRONG : RIGHT }}>
                       {t.kind === "sell" ? "SELL" : "BUY"}
                     </span>{" "}
                     {t.tokenAmount > 0 ? (
@@ -1244,7 +1441,7 @@ function App() {
                   data-testid="memo-needs-funds"
                   style={{
                     marginTop: 10,
-                    background: "#241a08",
+                    background: NOTE_BG,
                     border: `1px solid ${GOLD_DEEP}`,
                     borderRadius: 12,
                     padding: "12px 14px",
@@ -1258,7 +1455,7 @@ function App() {
                 </div>
               )}
               {memo.kind === "error" && (
-                <div role="alert" style={{ marginTop: 10, fontSize: 14, color: "#e0654f" }}>
+                <div role="alert" style={{ marginTop: 10, fontSize: 14, color: WRONG }}>
                   {memo.text}
                 </div>
               )}
@@ -1302,45 +1499,108 @@ function App() {
       )}
 
       {!watching && (
-        <div style={{ marginTop: 24, fontSize: 14, lineHeight: 1.6, color: MUTED }}>
-          <p style={{ margin: "0 0 8px" }}>
-            <strong style={{ color: INK }}>What it does.</strong> Copy trading
-            goes wrong when you copy the wrong people. This shows you, before
-            you buy, which wallets inside a coin have a habit of selling
-            almost everything fast and crashing the price after.
-          </p>
-          <p style={{ margin: "0 0 8px" }}>
-            <strong style={{ color: INK }}>What a score is.</strong> A pattern
-            score from 0 to 100, built from that wallet's own trades: how much
-            it sold and how fast, how far the price fell after its main sell,
-            whether it exited lots of coins at once, and how long it usually
-            holds. Every score shows its proof.
-          </p>
-          <p style={{ margin: 0 }}>
-            <strong style={{ color: INK }}>What it is not.</strong> It is not
-            an accusation, and it does not prove intent. A name shows only
-            when the wallet was published or confirmed in public. Unnamed
-            wallets still show their score.
-          </p>
-        </div>
+        <>
+          {/* How a score is built: the four real weights, as bars
+             that fill when the section scrolls into view. Same
+             words as the weighting note in the proof view, so the
+             landing page and the proof agree. */}
+          <motion.section
+            data-testid="how-score-built"
+            initial={motionOn ? { opacity: 0, y: 24 } : false}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            transition={{ duration: 0.5, ease: "easeOut" }}
+            style={{ marginTop: 32 }}
+          >
+            <h2
+              className="font-display"
+              style={{
+                fontSize: 20,
+                fontWeight: 800,
+                color: GOLD_BRIGHT,
+                letterSpacing: "0.08em",
+                margin: 0,
+              }}
+            >
+              HOW A SCORE IS BUILT
+            </h2>
+            <p style={{ fontSize: 14, lineHeight: 1.6, color: MUTED, margin: "8px 0 0" }}>
+              Four parts, from the wallet's own trades. The price
+              falling after the sell matters most, because that is
+              the damage done.
+            </p>
+            <ScoreBar label="Price fell after the main sell" points={40} pct="100%" motionOn={motionOn} />
+            <ScoreBar label="Sold most of it fast" points={30} pct="75%" motionOn={motionOn} />
+            <ScoreBar label="Exited lots of coins at once" points={20} pct="50%" motionOn={motionOn} />
+            <ScoreBar label="Usual hold under 24 hours" points={10} pct="25%" motionOn={motionOn} />
+            <p style={{ fontSize: 13, lineHeight: 1.5, color: MUTED, margin: "12px 0 0" }}>
+              Total: 100 points at most. Every score shows its proof.
+            </p>
+          </motion.section>
+
+          <motion.div
+            data-testid="explainer"
+            initial={motionOn ? { opacity: 0, y: 24 } : false}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            transition={{ duration: 0.5, ease: "easeOut" }}
+            style={{ marginTop: 28, fontSize: 15, lineHeight: 1.65, color: MUTED }}
+          >
+            <p style={{ margin: "0 0 10px" }}>
+              <strong style={{ color: INK }}>What it does.</strong> Copy trading
+              goes wrong when you copy the wrong people. This shows you, before
+              you buy, which wallets inside a coin have a habit of selling
+              almost everything fast and crashing the price after.
+            </p>
+            <p style={{ margin: "0 0 10px" }}>
+              <strong style={{ color: INK }}>What a score is.</strong> A pattern
+              score from 0 to 100, built from that wallet's own trades: how much
+              it sold and how fast, how far the price fell after its main sell,
+              whether it exited lots of coins at once, and how long it usually
+              holds. Every score shows its proof.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong style={{ color: INK }}>What it is not.</strong> It is not
+              an accusation, and it does not prove intent. A name shows only
+              when the wallet was published or confirmed in public. Unnamed
+              wallets still show their score.
+            </p>
+          </motion.div>
+        </>
       )}
 
-      <div style={{ marginTop: 32 }}>
+      <motion.div
+        initial={motionOn ? { opacity: 0 } : false}
+        whileInView={{ opacity: 1 }}
+        viewport={{ once: true, margin: "-40px" }}
+        transition={{ duration: 0.5, ease: "easeOut" }}
+        style={{ marginTop: 32 }}
+      >
         <div className="carved-rule" aria-hidden="true">
           <span>◆</span>
         </div>
         <div style={{ fontSize: 12, color: MUTED, textAlign: "center", marginTop: 16, lineHeight: 1.5 }}>
           Demo. No real money moves. Data by CoinGecko API on the live server, by GeckoTerminal (CoinGecko) on the static host. Live while this page is open only.
         </div>
+      </motion.div>
       </div>
-    </div>
+    </>
   );
 }
 
 export default function Page() {
   return (
-    <SolanaWalletProvider>
-      <App />
-    </SolanaWalletProvider>
+    // MotionConfig reducedMotion="never": the in-app switch is the
+    // only motion authority. The library's default ("user") lets
+    // the browser's Reduce Motion setting soften gesture and
+    // transform animations behind the switch's back; with "never"
+    // the switch, and only the switch, decides. Reduce Motion
+    // untouched still freezes the app, because motionOn is false
+    // then and every motion prop and class is gated on it.
+    <MotionConfig reducedMotion="never">
+      <SolanaWalletProvider>
+        <App />
+      </SolanaWalletProvider>
+    </MotionConfig>
   );
 }

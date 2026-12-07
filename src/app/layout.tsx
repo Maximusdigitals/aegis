@@ -40,15 +40,28 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`}>
+    <html lang="en" data-theme="dark" className={`${display.variable} ${body.variable}`}>
       <body>
+        {/*
+          Theme before first paint. The saved choice wins; with no
+          saved choice the system preference wins; with neither,
+          dark (the night temple). This runs before the boot screen
+          paints, so the page never flashes the wrong sky. React
+          reads the same value back on mount and keeps it in sync.
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('aegis-theme');if(!t){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();`,
+          }}
+        />
         {/*
           First-paint loading state. The app shell is a client
           component behind a wallet provider that does not render
           on the server, so without this the static export paints
           a blank screen until the JavaScript loads. This block is
           plain server HTML: it paints at once, and the app removes
-          it when it mounts. Dark marble, gold shield, Roman type.
+          it when it mounts. Its colours are the theme tokens, so
+          the boot screen matches the theme the script just set.
         */}
         <div
           id="aegis-boot"
@@ -59,8 +72,8 @@ export default function RootLayout({
             alignItems: "center",
             justifyContent: "center",
             gap: 14,
-            background: "#0d0b09",
-            color: "#f2ead8",
+            background: "var(--aegis-bg)",
+            color: "var(--aegis-ivory)",
             fontFamily:
               "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', sans-serif",
           }}
@@ -71,13 +84,13 @@ export default function RootLayout({
               fontSize: 26,
               fontWeight: 800,
               letterSpacing: "0.18em",
-              color: "#e3c565",
+              color: "var(--aegis-gold-bright)",
               fontFamily: "Georgia, 'Times New Roman', serif",
             }}
           >
             AEGIS
           </div>
-          <div style={{ fontSize: 14, color: "#a89f8a" }}>Loading...</div>
+          <div style={{ fontSize: 14, color: "var(--aegis-muted)" }}>Loading...</div>
         </div>
         {children}
       </body>

@@ -2,7 +2,9 @@
 // two dozen slow gold specks rising and swaying, drawn on a single
 // requestAnimationFrame loop. Costs almost nothing on the phone:
 // no WebGL, no blur, DPR capped at 1.5, and the loop pauses while
-// the tab is hidden. Renders nothing when motion is off.
+// the tab is hidden. Renders nothing when motion is off. The
+// specks are bright gold at night and deep gold by day, so they
+// still read on pale marble.
 "use client";
 
 import { useEffect, useRef } from "react";
@@ -34,8 +36,15 @@ function makeSpecks(): Speck[] {
   }));
 }
 
-export default function GoldDust({ motionOn }: { motionOn: boolean }) {
+export default function GoldDust({
+  motionOn,
+  theme = "dark",
+}: {
+  motionOn: boolean;
+  theme?: "dark" | "light";
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rgb = theme === "light" ? "140, 109, 31" : "227, 197, 101";
 
   useEffect(() => {
     if (!motionOn) return;
@@ -85,7 +94,7 @@ export default function GoldDust({ motionOn }: { motionOn: boolean }) {
             p.alpha * (0.6 + 0.4 * Math.sin((t / 1000) * p.twinkle + p.phase));
           ctx.beginPath();
           ctx.arc(x, y, p.r * dpr, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(227, 197, 101, ${a.toFixed(3)})`;
+          ctx.fillStyle = `rgba(${rgb}, ${a.toFixed(3)})`;
           ctx.fill();
         }
       } else {
@@ -98,7 +107,7 @@ export default function GoldDust({ motionOn }: { motionOn: boolean }) {
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [motionOn]);
+  }, [motionOn, rgb]);
 
   if (!motionOn) return null;
   return (

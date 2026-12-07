@@ -240,6 +240,43 @@ renders still, with final values and no animation. Motion proof
 liveliness pass and `verify/fix-2/` for the shield, halo, and card
 lift fixes.
 
+## Theme and premium pass
+
+Aegis has two skies, one system. The night temple (dark marble,
+Athena in shadow) and the day temple (bright marble, Athena in
+sunlight) share the same design tokens: every colour, radius,
+shadow and spacing value lives in `globals.css` as a CSS variable,
+and every component pulls from those tokens. A theme toggle in the
+header switches between them; the saved choice wins, with no saved
+choice the system preference wins, and the choice is set before
+first paint so the page never flashes the wrong sky. The temple
+scene changes its light, not its place: Athena, the pillars and
+the haze each have a daylight version (`public/temple/*-day.jpg`),
+same composition, same layers. Text stays readable over the statue
+in both themes: the gold deepens in daylight, and the demo link's
+shadow token is only there at night.
+
+On top of the temple: smooth scrolling (Lenis, wheel only, touch
+stays native), magnetic buttons that lean toward the pointer,
+a cursor-follow glow (desktop pointer only), a thin gold line
+that fills between the 10 second checks, a "How a score is built"
+section whose bars fill to the real weights (40, 30, 20, 10) as
+it scrolls into view, and a subtle grain over the whole page so
+the marble never reads as flat colour. No glass anywhere, by
+choice: depth comes from the layers and the light, not blur.
+
+No Three.js scene: the temple's layered parallax plus the
+shield's 3D tilt already is the real-time 3D scene, and a
+Three.js hero would cost phone frames and bundle weight for
+nothing the site does not already do. The 3D is lazy by design:
+the layered scene is transform-only, the dust is one small
+canvas, and nothing heavy loads on mobile.
+
+The theme toggle only changes colours. It is never a second
+motion authority: the in-app Motion switch stays the only one.
+Premium motion proof (MP4s in both themes + phone screenshots)
+is in `verify/premium/`.
+
 ## Stack
 
 Next.js 16, React 19, Tailwind 4, TypeScript, Solana web3.js and

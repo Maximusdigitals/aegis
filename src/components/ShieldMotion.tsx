@@ -78,16 +78,27 @@ export default function ShieldMotion({
       Math.max(-0.5, Math.min(0.5, (clientY - r.top) / r.height - 0.5))
     );
   };
-  const onMove = (e: React.PointerEvent) => {
+  // Typed on the common MouseEvent: a PointerEvent is a
+  // MouseEvent, so the same handler serves onPointerMove and
+  // onMouseMove (and onPointerDown / onMouseDown). Only clientX
+  // and clientY are read.
+  const onMove = (e: React.MouseEvent) => {
     if (!motionOn) return;
     setFromPoint(e.clientX, e.clientY);
   };
   // A tap tilts toward the finger too: touch drags send pointer
   // moves, a tap alone only sends pointer down.
-  const onDown = (e: React.PointerEvent) => {
+  const onDown = (e: React.MouseEvent) => {
     if (!motionOn) return;
     setFromPoint(e.clientX, e.clientY);
   };
+  // Mouse fallbacks for the same two handlers. In a real browser
+  // a physical move fires both pointermove and mousemove with the
+  // same coordinates, so setting the same motion values twice is
+  // a no-op. But a synthetic mousemove that never becomes a
+  // pointermove (some automation harnesses dispatch mouse events
+  // only) would otherwise leave the shield dead while everything
+  // else on the page works. Same for mousedown and pointerdown.
   const onLeave = () => {
     mx.set(0);
     my.set(0);
@@ -102,6 +113,8 @@ export default function ShieldMotion({
       className={motionOn ? "shield-sway" : undefined}
       onPointerMove={onMove}
       onPointerDown={onDown}
+      onMouseMove={onMove}
+      onMouseDown={onDown}
       onPointerLeave={onLeave}
       style={{
         position: "relative",
@@ -155,8 +168,7 @@ export default function ShieldMotion({
             x: glareX,
             y: glareY,
             opacity: motionOn ? glareOpacity : 0,
-            background:
-              "linear-gradient(115deg, transparent 32%, rgba(242,234,216,0.6) 48%, rgba(242,234,216,0.18) 60%, transparent 76%)",
+            background: "var(--aegis-glare)",
             borderRadius: 12,
             pointerEvents: "none",
             mixBlendMode: "screen",

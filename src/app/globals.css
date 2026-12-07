@@ -5,6 +5,16 @@
    clean sans for body and numbers. Phone first, performant: the
    marble is flat colour with one soft vignette, no heavy effects. */
 
+/* ---- Design tokens. Every component pulls its colour, type,
+   radius, shadow and spacing from here, so the two themes stay
+   one system instead of two copies. :root is the dark temple
+   (night, Athena in shadow). [data-theme="light"] is the day
+   temple: the same marble and gold in daylight, Athena in sun,
+   dark text on pale stone. Light is intentional, not an
+   inversion: the gold deepens so it still reads on pale stone,
+   and the reds and greens get light washes instead of dark ones.
+   --aegis-ivory is the main text colour in both themes (ivory
+   on dark, near-black ink on light). ---- */
 :root {
   --aegis-bg: #0d0b09;
   --aegis-stone: #171310;
@@ -20,6 +30,104 @@
   --aegis-red-bright: #e0654f;
   --aegis-green: #7ba05b;
   --aegis-green-soft: #16241a;
+  /* Translucent surfaces: the temple ghosts through cards and
+     fields, so the scene is part of the UI, not behind it. */
+  --aegis-surface: rgba(23, 19, 16, 0.9);
+  --aegis-surface-strong: rgba(20, 16, 12, 0.9);
+  /* Danger banner, per theme. */
+  --aegis-banner-bg: linear-gradient(180deg, #7f1d1d 0%, #5b0f0f 100%);
+  --aegis-banner-text: #f2ead8;
+  --aegis-banner-shadow: 0 0 0 1px #4a0f0f, 0 8px 24px rgba(0, 0, 0, 0.45);
+  /* Score level pills. */
+  --aegis-pill-high-bg: #4a0f0f;
+  --aegis-pill-high-fg: #f5c6bb;
+  --aegis-pill-med-bg: #2b1d07;
+  --aegis-pill-med-fg: #e8c87a;
+  --aegis-pill-low-bg: #16241a;
+  --aegis-pill-low-fg: #a8c69f;
+  --aegis-pill-low-border: #3f5a40;
+  /* Alerts and notes. */
+  --aegis-error-bg: #2a0f0d;
+  --aegis-error-border: #5b1a1a;
+  --aegis-note-bg: #241a08;
+  /* HIGH wallet row at rest. */
+  --aegis-row-high-bg: linear-gradient(180deg, #241210 0%, #171310 100%);
+  /* Text shadow that keeps gold readable where a line ends over
+     the statue's marble. */
+  --aegis-read-shadow: 0 1px 6px rgba(13, 11, 9, 0.95),
+    0 0 2px rgba(13, 11, 9, 0.9);
+  /* Shield glare: light sliding over gold as the shield tilts. */
+  --aegis-glare: linear-gradient(
+    115deg,
+    transparent 32%,
+    rgba(242, 234, 216, 0.6) 48%,
+    rgba(242, 234, 216, 0.18) 60%,
+    transparent 76%
+  );
+  /* Type, radius, shadow, spacing tokens. */
+  --aegis-radius-sm: 10px;
+  --aegis-radius-md: 12px;
+  --aegis-radius-lg: 16px;
+  --aegis-shadow-card: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --aegis-shadow-lift: 0 14px 28px rgba(0, 0, 0, 0.55);
+  --aegis-grain-opacity: 0.05;
+  --aegis-glow-opacity: 0.16;
+  /* Wallet sheet scrim. */
+  --aegis-scrim: rgba(13, 11, 9, 0.75);
+}
+
+[data-theme="light"] {
+  --aegis-bg: #f2ecdc;
+  --aegis-stone: #fffdf4;
+  --aegis-stone-deep: #e9e1c9;
+  --aegis-gold: #a5822a;
+  --aegis-gold-bright: #6b5510;
+  --aegis-gold-deep: #8c6d1f;
+  --aegis-line: #d3c6a4;
+  --aegis-ivory: #241b0d;
+  --aegis-muted: #6d6250;
+  --aegis-red: #8a1d1d;
+  --aegis-red-deep: #f6ddd6;
+  --aegis-red-bright: #b23a28;
+  --aegis-green: #4d7a3c;
+  --aegis-green-soft: #dfe9d8;
+  --aegis-surface: rgba(255, 253, 244, 0.86);
+  --aegis-surface-strong: rgba(255, 253, 244, 0.94);
+  --aegis-banner-bg: linear-gradient(180deg, #f3d3cb 0%, #eac8bd 100%);
+  --aegis-banner-text: #57110d;
+  --aegis-banner-shadow: 0 0 0 1px #d8a08f, 0 8px 24px rgba(90, 60, 20, 0.25);
+  --aegis-pill-high-bg: #f9e2dc;
+  --aegis-pill-high-fg: #7c1a12;
+  --aegis-pill-med-bg: #f3e8cf;
+  --aegis-pill-med-fg: #6d5312;
+  --aegis-pill-low-bg: #e3ecdd;
+  --aegis-pill-low-fg: #3d6b32;
+  --aegis-pill-low-border: #9db894;
+  --aegis-error-bg: #f9e4df;
+  --aegis-error-border: #c98a7a;
+  --aegis-note-bg: #f3e8cf;
+  --aegis-row-high-bg: linear-gradient(180deg, #f9e6df 0%, #fdf6e9 100%);
+  /* In daylight the gold is dark, but where a line ends over the
+     statue's bright marble it still reads thin (measured 2.25:1
+     for the demo link in light mode), so daylight gets a halo
+     instead of no shadow at all: a tight solid ivory edge right
+     behind the letters, plus a soft glow, so the dark gold reads
+     over the marble it sits on. */
+  --aegis-read-shadow: 0 0 1px rgba(255, 253, 244, 1),
+    0 0 3px rgba(255, 253, 244, 0.98),
+    0 0 10px rgba(255, 253, 244, 0.9);
+  --aegis-glare: linear-gradient(
+    115deg,
+    transparent 32%,
+    rgba(255, 255, 255, 0.85) 48%,
+    rgba(255, 255, 255, 0.3) 60%,
+    transparent 76%
+  );
+  --aegis-shadow-card: 0 8px 24px rgba(90, 60, 20, 0.22);
+  --aegis-shadow-lift: 0 14px 28px rgba(90, 60, 20, 0.28);
+  --aegis-grain-opacity: 0.04;
+  --aegis-glow-opacity: 0.1;
+  --aegis-scrim: rgba(60, 45, 15, 0.45);
 }
 
 html,
@@ -32,11 +140,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Marble: faint gold veins over the obsidian, like light falling
-   on dark marble, plus a soft vignette at the top. Static layers
+/* Marble: faint gold veins over the ground, like light falling
+   on marble, plus a soft vignette at the top. Static layers
    only, no animation, costs nothing on the phone. The veins are a
    small tiled turbulence texture, so the background reads as marble
-   at a glance instead of plain black.
+   at a glance instead of plain colour.
    The layers live on <html> with a fixed attachment, so the marble
    runs the FULL height of the page, not just the hero: the live
    check found plain black below the wallet list when the layers
@@ -53,6 +161,18 @@ html {
     );
   background-size: 360px 360px, 360px 360px, auto;
   background-attachment: fixed;
+}
+
+/* Day marble: the same veins, paler, over ivory. */
+html[data-theme="light"] {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.011 0.017' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0.62 0 0 0 0 0.48 0 0 0 0 0.20 0 0 0 0.10 0'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23m)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.03' numOctaves='2' seed='21'/%3E%3CfeColorMatrix values='0 0 0 0 0.62 0 0 0 0 0.48 0 0 0 0 0.20 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(
+      ellipse 120% 60% at 50% 0%,
+      rgba(201, 162, 39, 0.16),
+      transparent 70%
+    );
 }
 
 body {
@@ -72,6 +192,12 @@ select {
 ::selection {
   background: var(--aegis-gold);
   color: var(--aegis-bg);
+}
+
+/* Keyboard users get a visible gold ring on everything focusable. */
+:focus-visible {
+  outline: 2px solid var(--aegis-gold);
+  outline-offset: 2px;
 }
 
 /* Roman display type: the carved-stone serif for the name, the
@@ -140,6 +266,58 @@ select {
 }
 .fade-up-3 {
   animation-delay: 180ms;
+}
+
+/* The demo link keeps its gold readable where the line ends over
+   the statue's marble. In daylight the token is a soft ivory
+   halo, not no shadow: the halo lifts the marble behind the
+   letters so the dark gold reads over it. */
+.demo-link {
+  text-shadow: var(--aegis-read-shadow);
+}
+
+/* The 10 second beat, drawn: a thin gold line under the watching
+   state that fills between checks, then starts again. It is the
+   live pulse of the scan, not a decoration: it restarts every
+   time a check lands. */
+@keyframes beatFill {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+.beat-fill {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--aegis-gold);
+  animation: beatFill 10s linear forwards;
+}
+
+/* Score bars in the "How a score is built" section: each bar
+   fills to its weight when the section scrolls into view. The
+   fill is a CSS width transition driven by the .in class, so it
+   works with motion on and renders full at once with motion off. */
+.score-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--aegis-line);
+  overflow: hidden;
+}
+.score-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--aegis-gold-deep),
+    var(--aegis-gold-bright)
+  );
+  width: 0;
+  transition: width 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.score-bar-fill.in {
+  width: var(--bar-w, 100%);
 }
 
 /* ---- Aegis liveliness. Transform and opacity only, so the phone
@@ -299,7 +477,7 @@ select {
 }
 .wallet-row.row-high {
   border-color: rgba(224, 101, 79, 0.8);
-  background: linear-gradient(180deg, #241210 0%, #171310 100%);
+  background: var(--aegis-row-high-bg);
   box-shadow:
     0 0 0 1px rgba(224, 101, 79, 0.8),
     0 0 22px rgba(224, 101, 79, 0.35),
@@ -312,6 +490,76 @@ select {
     0 0 28px rgba(224, 101, 79, 0.5);
 }
 
+/* The temple is the site itself: three fixed layers, far haze,
+   mid statue, front columns, each moving at its own rate. */
+.temple-haze {
+  -webkit-mask-image: linear-gradient(to bottom, black 30%, transparent 96%);
+  mask-image: linear-gradient(to bottom, black 30%, transparent 96%);
+}
+/* The statue dissolves into the ground on every side, so no box
+   edge ever shows. Two gradients crossed: one vertical, one
+   horizontal. */
+.temple-statue {
+  -webkit-mask-image:
+    linear-gradient(to bottom, transparent 0, black 9%, black 78%, transparent 100%),
+    linear-gradient(to right, transparent 0, black 16%, black 84%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, transparent 0, black 9%, black 78%, transparent 100%),
+    linear-gradient(to right, transparent 0, black 16%, black 84%, transparent 100%);
+  mask-composite: intersect;
+}
+/* The columns fade on their inner edge (toward the content) and
+   at top and bottom, so they frame the page without ever hiding
+   a score, a word, or a button behind stone. The inner fade is
+   finished well before the content starts, and the top fade
+   clears the header row. */
+.temple-pillar-l {
+  -webkit-mask-image:
+    linear-gradient(to right, black 22%, transparent 60%),
+    linear-gradient(to bottom, transparent 0, black 12%, black 92%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, black 22%, transparent 60%),
+    linear-gradient(to bottom, transparent 0, black 12%, black 92%, transparent 100%);
+  mask-composite: intersect;
+}
+.temple-pillar-r {
+  -webkit-mask-image:
+    linear-gradient(to left, black 22%, transparent 60%),
+    linear-gradient(to bottom, transparent 0, black 12%, black 92%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to left, black 22%, transparent 60%),
+    linear-gradient(to bottom, transparent 0, black 12%, black 92%, transparent 100%);
+  mask-composite: intersect;
+}
+
+/* Subtle grain over the whole page: one tiled noise layer, fixed,
+   pointer-transparent, barely there. It keeps the marble from
+   reading as flat digital colour. No blur, no glass. */
+.grain {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  opacity: var(--aegis-grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+/* The theme toggle keeps its Dark/Light word on wide screens,
+   but on a phone the header row is 56px too wide with all three
+   buttons labelled (measured live at 390px: brand 120 + toggles
+   and wallet 282 + gaps = 414 against 358 of content width, so
+   the wallet button stuck out to x=430 and the page scrolled
+   sideways). The sun/moon icon alone carries the meaning on a
+   phone, and the aria-label still says which way it goes. */
+@media (max-width: 480px) {
+  .theme-toggle-label {
+    display: none;
+  }
+}
+
 /* Motion off, by the in-app switch: freeze everything. */
 [data-motion="off"] *,
 [data-motion="off"] *::before,
@@ -321,23 +569,22 @@ select {
   transition-duration: 0.01ms !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fade-up,
-  .fade-up-1,
-  .fade-up-2,
-  .fade-up-3 {
-    animation: none;
-  }
-  .press {
-    transition: none;
-  }
-  .shield-sway,
-  .shield-danger,
-  .shield-up,
-  .watch-dot,
-  .tick-pop,
-  .banner-slam,
-  .laurel-leaf {
-    animation: none;
-  }
-}
+/* Motion authority is the in-app switch, and only the switch.
+   There used to be a `@media (prefers-reduced-motion: reduce)`
+   block here that set `animation: none` on the sway, the banner,
+   the dot, the laurel and the rest. That block was a second motion
+   authority, and it fought the switch: with Reduce Motion on in
+   the browser and the switch explicitly turned ON, the switch said
+   motion on (data-motion="on", rings counting up, glare live) yet
+   the shield sway still read 0 degrees, because the media query
+   killed the animation behind the switch's back. That is the
+   live-only tilt bug, diagnosed 2026-12-07: the live check ran in
+   a browser with Reduce Motion on and the switch on, and the sway
+   was dead exactly as the media query dictates. The block is gone
+   on purpose. The `[data-motion="off"] *` rule above already
+   freezes everything when motion is off, and motion is off
+   exactly when Reduce Motion is on and the user has not
+   overridden it, so nothing is lost: Reduce Motion untouched
+   still freezes the app by design, and the switch, once tapped,
+   really wins. The theme toggle is not a motion authority: it
+   only changes colours, never motion. */
