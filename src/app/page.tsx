@@ -509,12 +509,16 @@ function App() {
   );
 
   const stopWatching = useCallback(() => {
+    // Clear the old coin completely, scores included: the header
+    // shield's danger halo is per coin, and stale scores would
+    // leave it red after the coin is gone.
+    resetWatch();
     setMode("idle");
     modeRef.current = "idle";
     mintRef.current = null;
     setCoin(null);
     setInput("");
-  }, []);
+  }, [resetWatch]);
 
   const saveReport = useCallback(async (w: WalletScore) => {
     const c = coinRef.current;
@@ -590,7 +594,11 @@ function App() {
           >
             <ShieldMotion
               size={40}
-              danger={bannerWallet !== null}
+              // The halo is per coin: red only while a HIGH wallet
+              // is inside the coin being watched right now. When
+              // nothing is watched, it is gold, even if the last
+              // coin had a HIGH wallet.
+              danger={watching && bannerWallet !== null}
               motionOn={motionOn}
               testId="shield-header"
             />
@@ -636,49 +644,56 @@ function App() {
         </div>
       </header>
 
-      {/* Hero: the shield that protects you. Shown until a coin is being watched. */}
-      {!watching && (
-        <div
-          className="fade-up"
-          style={{
-            position: "relative",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            textAlign: "center",
-            padding: "12px 0 4px",
-          }}
-        >
-          <GoldDust motionOn={motionOn} />
-          <ShieldMotion
-            size={92}
-            withLaurel
-            motionOn={motionOn}
-            testId="shield-hero"
-          />
-          <div
-            className="font-display"
-            style={{
-              fontSize: 30,
-              fontWeight: 900,
-              letterSpacing: "0.22em",
-              color: GOLD_BRIGHT,
-              marginTop: 12,
-              lineHeight: 1,
-            }}
-          >
-            AEGIS
-          </div>
-          <div style={{ fontSize: 14, lineHeight: 1.5, color: MUTED, marginTop: 8, maxWidth: 320 }}>
-            The shield that watches the wallets inside a coin, so you are
-            never the last one holding it.
-          </div>
-          <div
-            aria-hidden="true"
-            style={{ width: 120, height: 1, background: GOLD_DEEP, marginTop: 16 }}
-          />
-        </div>
-      )}
+      {/* Hero: the shield that protects you. Full size on landing,
+         shrunk in place while a coin is watched, so it can flare
+         red-gold when a HIGH wallet enters instead of vanishing the
+         moment a scan starts. The title and tagline hide while
+         watching, so the list stays near the top. */}
+      <div
+        className="fade-up"
+        style={{
+          position: "relative",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          textAlign: "center",
+          padding: watching ? "4px 0 0" : "12px 0 4px",
+        }}
+      >
+        <GoldDust motionOn={motionOn} />
+        <ShieldMotion
+          size={watching ? 56 : 92}
+          withLaurel
+          danger={watching && bannerWallet !== null}
+          motionOn={motionOn}
+          testId="shield-hero"
+        />
+        {!watching && (
+          <>
+            <div
+              className="font-display"
+              style={{
+                fontSize: 30,
+                fontWeight: 900,
+                letterSpacing: "0.22em",
+                color: GOLD_BRIGHT,
+                marginTop: 12,
+                lineHeight: 1,
+              }}
+            >
+              AEGIS
+            </div>
+            <div style={{ fontSize: 14, lineHeight: 1.5, color: MUTED, marginTop: 8, maxWidth: 320 }}>
+              The shield that watches the wallets inside a coin, so you are
+              never the last one holding it.
+            </div>
+            <div
+              aria-hidden="true"
+              style={{ width: 120, height: 1, background: GOLD_DEEP, marginTop: 16 }}
+            />
+          </>
+        )}
+      </div>
 
       {/* One paste field. Paste the CA and the scan starts by itself. */}
       <div className="fade-up">
@@ -954,7 +969,12 @@ function App() {
                     delay: Math.min(index, 5) * 0.06,
                     ease: "easeOut",
                   }}
-                  whileTap={{ scale: 0.97 }}
+                  // A tap lifts the card toward the reader: up 5px
+                  // and a touch bigger, with a gold lift shadow.
+                  // The first version shrank the card on tap
+                  // (scale 0.97), which read as a press, not a lift.
+                  whileTap={{ y: -5, scale: 1.02 }}
+                  whileHover={{ y: -3, scale: 1.01 }}
                   data-testid={`wallet-row-${w.address.slice(0, 8)}`}
                   onClick={() => {
                     setSelected(w.address);

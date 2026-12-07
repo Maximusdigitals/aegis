@@ -147,17 +147,20 @@ select {
    below is switched off by the in-app Motion switch (data-motion="off"
    on the page root) and by the phone's Reduce Motion setting. ---- */
 
-/* The shield breathes: a slow idle sway, ±1.2 degrees, 6 seconds. */
+/* The shield breathes: a slow idle sway, ±2.5 degrees with a
+   small sideways drift, 5 seconds. Big enough to see in two
+   screenshots taken seconds apart: the first version swayed
+   ±1.2 degrees and nobody could tell it moved. */
 @keyframes sway {
   from {
-    transform: rotate(-1.2deg);
+    transform: rotate(-2.5deg) translateX(-3px);
   }
   to {
-    transform: rotate(1.2deg);
+    transform: rotate(2.5deg) translateX(3px);
   }
 }
 .shield-sway {
-  animation: sway 6s ease-in-out infinite alternate;
+  animation: sway 5s ease-in-out infinite alternate;
   transform-origin: 50% 42%;
 }
 
@@ -279,15 +282,34 @@ select {
   animation: laurelIn 500ms ease-out both;
 }
 
-/* Wallet rows: 3D tilt space, and a red-gold edge glow on HIGH. */
+/* Wallet rows: 3D tilt space, a lift shadow on press, and a
+   strong red-gold edge glow on HIGH at rest, not only while
+   pressed. The first version only glowed on press, so at rest a
+   HIGH row looked like any other row with a thin border. */
 .wallet-row {
   transform-style: preserve-3d;
   will-change: transform;
+  transition: box-shadow 150ms ease-out;
+}
+.wallet-row:active {
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(227, 197, 101, 0.65),
+    0 0 20px rgba(227, 197, 101, 0.25);
 }
 .wallet-row.row-high {
+  border-color: rgba(224, 101, 79, 0.8);
+  background: linear-gradient(180deg, #241210 0%, #171310 100%);
   box-shadow:
-    0 0 0 1px rgba(224, 101, 79, 0.55),
-    0 0 18px rgba(224, 101, 79, 0.22);
+    0 0 0 1px rgba(224, 101, 79, 0.8),
+    0 0 22px rgba(224, 101, 79, 0.35),
+    inset 0 0 24px rgba(224, 101, 79, 0.12);
+}
+.wallet-row.row-high:active {
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(227, 197, 101, 0.8),
+    0 0 28px rgba(224, 101, 79, 0.5);
 }
 
 /* Motion off, by the in-app switch: freeze everything. */

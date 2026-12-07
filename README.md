@@ -214,12 +214,20 @@ as Ansem's: he denied it.
 
 The shield is alive: it sways slowly, tilts toward your pointer
 or touch with a glare sliding over the gold, and flares red-gold
-when a HIGH wallet enters. Scores count up and their rings fill
-when a wallet first appears. New wallets stagger in as they drop
-into the list, the list settles when it re-sorts, the Watching dot
-pulses, gold dust drifts through the hero, and the danger banner
-slams in and shakes, then settles. The marble runs the full height
-of the page.
+when a HIGH wallet enters. The tilt is big enough to see: 16
+degrees of lean, a 4 degree sideways lean, and a small grow toward
+your pointer, so it shows in a still frame as well as in motion.
+The hero shield stays visible while a coin is watched, shrunk in
+place, so it can flare instead of vanishing when a scan starts.
+The red halo is per coin: it turns red only while a HIGH wallet is
+inside the coin being watched, and goes back to gold when the coin
+changes or the watch stops. Tapping a wallet card lifts it toward
+you, and a HIGH card glows red-gold even at rest. Scores count up
+and their rings fill when a wallet first appears. New wallets
+stagger in as they drop into the list, the list settles when it
+re-sorts, the Watching dot pulses, gold dust drifts through the
+hero, and the danger banner slams in and shakes, then settles. The
+marble runs the full height of the page.
 
 It is all transform and opacity only, plus one small canvas of
 about two dozen specks. No WebGL, no glass blur, no heavy effects.
@@ -228,7 +236,9 @@ it is on by default, and once tapped it overrides the phone's
 Reduce Motion setting, and the choice is remembered. Until it is
 tapped, the phone setting wins: with Reduce Motion on, the app
 renders still, with final values and no animation. Motion proof
-(MP4 + phone screenshots) is in `verify/liveliness/`.
+(MP4 + phone screenshots) is in `verify/liveliness/` for the first
+liveliness pass and `verify/fix-2/` for the shield, halo, and card
+lift fixes.
 
 ## Stack
 
@@ -239,5 +249,5 @@ wallet adapter. Phone-first, static export on GitHub Pages.
 
 Phase 1 built 2026-12-06. Trading and Financial Markets track,
 submission deadline Tue 15 Dec 2026, 23:59 UTC. Not submitted yet.
-Name: Aegis, picked by Maxwell 2026-12-06. No repo created,
-nothing pushed, not submitted.
+Name: Aegis, picked by Maxwell 2026-12-06. Live at
+https://maximusdigitals.github.io/aegis/.
