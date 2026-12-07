@@ -206,7 +206,7 @@ as Ansem's: he denied it.
 - No server, no account. Your watch state lives on your device.
 - The pump.fun developer API (profiles, holdings, callout history)
   is a future upgrade, not a blocker. It needs a free application
-  key from developers.pump.fun, which has not been applied for yet.
+  key from developers.pump.fun. The application email was sent 6 Dec 2026 and a reply is awaited.
   The app is built on CoinGecko onchain data today and works without
   it.
 
@@ -257,9 +257,7 @@ now one line, no wrap: the brand column shrinks and the tagline
 wraps inside it, the toggles never shrink, and the toggle words
 hide under 520px (icons only, aria-labels still say which way they
 go), so the row fits at 390px with the words back on desktop. Proof
-is in `verify/logo-real-helmet/` (walkthrough, stills, MP4). PREVIEW
-ONLY: this pass was not pushed live; Maxwell approves the new logo
-first, and the push is a separate step after he says so.
+is in `verify/logo-real-helmet/` (walkthrough, stills, MP4). LIVE: this pass went live 7 Dec 2026 (build _ZMeTL98SS35Bjei3lri3, gh-pages 16cc75c7) after Maxwell approved the real helmet logo.
 
 ## Motion
 
