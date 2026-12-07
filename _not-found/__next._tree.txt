@@ -1,4 +1,4 @@
-:HL["/aegis/_next/static/chunks/0vw_-3i8byzwz.css","style"]
+:HL["/aegis/_next/static/chunks/0mqm43a4suite.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"V3IqCCvzzc5FBpMs6HlRw","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"AKK59krkgFeOVZ9VTY_ce","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
