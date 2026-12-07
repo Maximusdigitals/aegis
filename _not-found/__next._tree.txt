@@ -1,4 +1,5 @@
-:HL["/aegis/_next/static/chunks/32wtrnbu8w47q.css","style"]
+:HL["/aegis/_next/static/chunks/3wddu1ocs_41k.css","style"]
+:HL["logo/helmet-mark.png","image"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"UIWkHUbwciAqzMboXTIZ0","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"HtzIP2A7DEIxN--zspS16","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
