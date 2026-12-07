@@ -210,6 +210,57 @@ as Ansem's: he denied it.
   The app is built on CoinGecko onchain data today and works without
   it.
 
+## The mark: Athena's helmet, a real photo
+
+The logo is a REAL helmet, not a drawing: a bronze Corinthian
+helmet, front view, 700-500 BC, Walters Art Museum, accession
+54.2304, photographed in 2012. The museum stand was cropped out,
+the gray background removed, and the bronze gold graded to the
+Aegis palette, so it sits in the gold and dark marble while still
+reading as a real battered helmet, not a flat icon. The mark file
+is `public/logo/helmet-mark.png` (533x640, transparent, gold
+grade B; the milder grade A is kept beside it as
+`helmet-gradeA.png`). It reads at 36px in the header (dome, face
+opening, nose guard, cheek guards) and at 88px in the hero. One
+art source: the header, hero, banner, favicon and boot screen all
+show this one photo, never a copy. The shield carries the same
+photo at its heart, as an SVG image. The big hero shield with its
+tilt, sway and glare stays the interactive emblem, untouched; the
+helmet is the crest above it, as in heraldry, and it floats gently
+while the shield sways below. The danger banner carries the helmet
+too, with a red glow while a HIGH wallet is in. The drawn SVG
+helmet from the earlier logo pass is gone: no `HelmetArt`, no
+`favicon.svg`.
+
+Source: https://commons.wikimedia.org/wiki/File:Greek_-_Corinthian_Helmet_-_Walters_542304.jpg
+Direct file: https://upload.wikimedia.org/wikipedia/commons/e/e4/Greek_-_Corinthian_Helmet_-_Walters_542304.jpg
+License: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/),
+VRT verified, ticket #2012021710000834. Credit, in the site
+footer and here: "Corinthian Helmet, Walters Art Museum, CC BY-SA
+3.0". Changes made to the photo: cropped out the museum stand,
+background removed, gold graded. Working files in
+`public/logo/`: `helmet.jpg` (the source download, 1519x1799),
+`helmet-crop.jpg` (920x950, stand cut out), `helmet-cutout.png`
+(transparent, stand pole removed), `helmet-gradeA.png` /
+`helmet-gradeB.png` (the two gold grades, B chosen),
+`helmet-mark.png` (the mark), `helmet.json` (source and license
+sidecar). Fallback, unused: `helmet-met-alt.jpg`, a Met Museum
+bronze Corinthian helmet, ca. 650-600 BCE, object 20.51.2, CC0,
+a 3/4 back view, only if the Walters mark ever fails. The helmet
+JPG and PNG are binaries: when the push happens they go via the
+GitHub web UI like the temple images and fonts.
+
+The header was fixed in the same pass: it used to wrap, and the old
+shield's padded hit zone crowded the wordmark, so the "A" clipped
+and the tagline's first letter clipped at desktop width. The row is
+now one line, no wrap: the brand column shrinks and the tagline
+wraps inside it, the toggles never shrink, and the toggle words
+hide under 520px (icons only, aria-labels still say which way they
+go), so the row fits at 390px with the words back on desktop. Proof
+is in `verify/logo-real-helmet/` (walkthrough, stills, MP4). PREVIEW
+ONLY: this pass was not pushed live; Maxwell approves the new logo
+first, and the push is a separate step after he says so.
+
 ## Motion
 
 The shield is alive: it sways slowly, tilts toward your pointer

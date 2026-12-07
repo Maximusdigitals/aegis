@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cinzel, Inter } from "next/font/google";
 import "./globals.css";
-import Shield from "../components/Shield";
+import Helmet from "../components/Helmet";
 
 // Roman display type: Cinzel is a Trajan-style Roman serif, the
 // carved-stone lettering of the app. Inter stays for body and
@@ -25,8 +25,9 @@ export const metadata: Metadata = {
   description:
     "Paste a pump.fun coin address. Aegis watches its pool live, lists every wallet inside it, and ranks each one by dump risk from its own onchain history, with the proof next to every score. No server, no real money.",
   // Relative icon path (no leading slash): under the /aegis base
-  // path on GitHub Pages this resolves to /aegis/favicon.svg.
-  icons: { icon: "favicon.svg" },
+  // path on GitHub Pages this resolves to /aegis/favicon.png.
+  // The favicon is the real helmet photo in a gold ring.
+  icons: { icon: "favicon.png" },
 };
 
 export const viewport: Viewport = {
@@ -79,7 +80,7 @@ export default function RootLayout({
               "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', sans-serif",
           }}
         >
-          <Shield size={64} withLaurel />
+          <Helmet size={64} testId="helmet-boot" />
           <div
             style={{
               fontSize: 26,

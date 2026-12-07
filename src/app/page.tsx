@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, MotionConfig, useInView } from "motion/react";
 import ShieldMotion from "../components/ShieldMotion";
+import Helmet from "../components/Helmet";
 import TempleScene from "../components/TempleScene";
 import ScoreRing from "../components/ScoreRing";
 import GoldDust from "../components/GoldDust";
@@ -732,53 +733,59 @@ function App() {
         }}
       >
       <header
+        data-testid="site-header"
         style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
           /* The row must fit a 390px phone (358 of content
-             width): the brand on the left, the theme and motion
-             toggles on the right. With the wallet button gone
-             there is room again, so the Dark/Light word shows
-             on a phone too. The row still wraps rather than
-             overflows if a font ever renders wider than
-             measured. */
+             width) on ONE line, no wrap, no overlap: the brand
+             on the left, the theme and motion toggles on the
+             right. The old row wrapped, and the old shield's
+             padded hit zone crowded the wordmark, so the "A"
+             clipped and the tagline's first letter clipped at
+             desktop width. The fix: no wrap at all, the brand
+             column shrinks (minWidth 0) and the tagline wraps
+             inside it, the toggles never shrink, and the toggle
+             words hide under 520px (icons only, aria labels
+             still say which way they go), so the row fits at
+             390px with the words back on desktop. */
           gap: 10,
-          flexWrap: "wrap",
+          flexWrap: "nowrap",
           marginBottom: 16,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {/* Shield up: the header shield rises and glows each time
-             a new scan starts (keyed by the watched coin). */}
+        <div data-testid="header-brand" style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 auto", minWidth: 0 }}>
+          {/* The mark: Athena's helmet. It rises and glows each
+             time a new scan starts (keyed by the watched coin),
+             the same entrance the old header shield had. */}
           <span
             key={coin?.mint ?? "idle"}
             className={watching ? "shield-up" : undefined}
           >
-            <ShieldMotion
-              size={40}
+            <Helmet
+              size={36}
               // The halo is per coin: red only while a HIGH wallet
               // is inside the coin being watched right now. When
               // nothing is watched, it is gold, even if the last
               // coin had a HIGH wallet.
               danger={watching && bannerWallet !== null}
-              motionOn={motionOn}
-              testId="shield-header"
+              testId="helmet-header"
             />
           </span>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div
               className="font-display"
-              style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.1, color: GOLD_BRIGHT, letterSpacing: "0.14em" }}
+              style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.1, color: GOLD_BRIGHT, letterSpacing: "0.12em", whiteSpace: "nowrap" }}
             >
               AEGIS
             </div>
-            <div style={{ fontSize: 12, color: MUTED }}>
+            <div style={{ fontSize: 12, lineHeight: 1.35, color: MUTED }}>
               Who is inside this coin, and how risky are they?
             </div>
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
           {/* Theme toggle: night temple or day temple. The saved
              choice wins; with no saved choice the first load is
              dark. Drawn sun and moon from the icon set, no emoji.
@@ -810,7 +817,7 @@ function App() {
               }}
             >
               {theme === "light" ? <IconSun size={16} /> : <IconMoon size={16} />}
-              <span className="theme-toggle-label">{theme === "light" ? "Light" : "Dark"}</span>
+              <span className="toggle-label">{theme === "light" ? "Light" : "Dark"}</span>
             </button>
           </Magnetic>
           {/* In-app motion switch. On by default; once tapped it
@@ -821,6 +828,7 @@ function App() {
               data-testid="motion-toggle"
               onClick={toggleMotion}
               aria-pressed={motionOn}
+              aria-label={motionOn ? "Turn motion off" : "Turn motion on"}
               className="press"
               style={{
                 minHeight: 44,
@@ -840,17 +848,18 @@ function App() {
               }}
             >
               <IconMotion size={16} />
-              Motion {motionOn ? "on" : "off"}
+              <span className="toggle-label">Motion {motionOn ? "on" : "off"}</span>
             </button>
           </Magnetic>
         </div>
       </header>
 
-      {/* Hero: the shield that protects you. Full size on landing,
-         shrunk in place while a coin is watched, so it can flare
-         red-gold when a HIGH wallet enters instead of vanishing the
-         moment a scan starts. The title and tagline hide while
-         watching, so the list stays near the top. */}
+      {/* Hero: Athena's helmet as the crest, over the shield that
+         protects you. Full size on landing, shrunk in place while
+         a coin is watched, so the shield can flare red-gold when
+         a HIGH wallet enters instead of vanishing the moment a
+         scan starts. The title and tagline hide while watching,
+         so the list stays near the top. */}
       <div
         className="fade-up"
         style={{
@@ -863,8 +872,20 @@ function App() {
         }}
       >
         <GoldDust motionOn={motionOn} theme={theme} />
+        {/* Hero crest: Athena's helmet, the mark, above the shield.
+           The shield below stays the interactive emblem: it still
+           tilts, sways and flares, untouched. The helmet is the
+           crest over the shield, as in heraldry, and it carries
+           the helmet inside the shield too. */}
+        <span className={motionOn ? "helmet-float" : undefined} style={{ display: "inline-block" }}>
+          <Helmet
+            size={watching ? 56 : 88}
+            danger={watching && bannerWallet !== null}
+            testId="helmet-hero"
+          />
+        </span>
         <ShieldMotion
-          size={watching ? 56 : 92}
+          size={watching ? 44 : 64}
           withLaurel
           danger={watching && bannerWallet !== null}
           motionOn={motionOn}
@@ -1158,12 +1179,7 @@ function App() {
                 <span style={{ flex: 1, height: 1, background: GOLD }} />
               </div>
               <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-                <ShieldMotion
-                  size={44}
-                  danger
-                  motionOn={motionOn}
-                  testId="shield-banner"
-                />
+                <Helmet size={40} danger testId="helmet-banner" />
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: 7, color: BANNER_TEXT }}>
                     <IconWarning size={18} />
@@ -1697,6 +1713,26 @@ function App() {
         </div>
         <div style={{ fontSize: 12, color: MUTED, textAlign: "center", marginTop: 16, lineHeight: 1.5 }}>
           Demo. No real money moves. Data by CoinGecko API on the live server, by GeckoTerminal (CoinGecko) on the static host. Live while this page is open only.
+        </div>
+        <div style={{ fontSize: 12, color: MUTED, textAlign: "center", marginTop: 6, lineHeight: 1.5 }}>
+          Helmet photo: Corinthian Helmet, Walters Art Museum,{" "}
+          <a
+            href="https://creativecommons.org/licenses/by-sa/3.0/"
+            target="_blank"
+            rel="noreferrer"
+            style={{
+              color: GOLD_BRIGHT,
+              /* 44px tap target: the text line is 18px, so the link
+                 pads out to a full 44px tall hit zone, with
+                 negative margins pulling the layout back so the
+                 footer line stays exactly where it was. */
+              display: "inline-block",
+              padding: "14px 8px",
+              margin: "-14px -8px",
+            }}
+          >
+            CC BY-SA 3.0
+          </a>
         </div>
       </motion.div>
       </div>

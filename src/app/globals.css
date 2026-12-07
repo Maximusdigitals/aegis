@@ -562,6 +562,34 @@ select {
    of content width), so the word no longer hides on narrow
    screens. The aria-label still says which way it goes. */
 
+/* Header toggle words: the row must fit on one line at 390px
+   with no wrap and no overlap, and the two toggle words
+   ("Dark", "Motion on") are what pushed it over. Under 520px
+   the words hide and the toggles are icons only, 44px each,
+   with aria-labels still saying which way they go. On desktop
+   the words show. */
+@media (max-width: 520px) {
+  .toggle-label {
+    display: none;
+  }
+}
+
+/* The hero helmet floats gently, a slow rise and fall, so the
+   crest reads as alive next to the swaying shield. Transform
+   only. The in-app Motion switch freezes it with everything
+   else ([data-motion="off"] * above). */
+@keyframes helmetFloat {
+  from {
+    transform: translateY(-2px);
+  }
+  to {
+    transform: translateY(3px);
+  }
+}
+.helmet-float {
+  animation: helmetFloat 4s ease-in-out infinite alternate;
+}
+
 /* Read scrim: a soft wash of the page ground behind the content
    column, so grey body text never sits straight on Athena's
    bright marble. The premium live check flagged the explainer

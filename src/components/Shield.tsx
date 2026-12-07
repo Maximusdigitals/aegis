@@ -1,9 +1,10 @@
 // Aegis shield emblem. Drawn in code, no stock images. A gold
-// heater shield on dark stone, with a carved "A" at its heart and
-// laurel leaves at its base. The shield is the brand: protection
-// at a glance. Server-safe, no client hooks.
+// heater shield on dark stone, with the REAL helmet photo at its
+// heart and laurel leaves at its base. The shield is the
+// interactive emblem: it tilts and flares. The helmet is the mark.
+const MARK = "logo/helmet-mark.png";
+
 const GOLD = "#c9a227";
-const GOLD_BRIGHT = "#e3c565";
 const GOLD_DEEP = "#8c6d1f";
 const STONE = "#1d1813";
 
@@ -81,12 +82,19 @@ export default function Shield({ size = 40, withLaurel = false }: ShieldProps) {
         strokeWidth={1.5}
         strokeLinejoin="round"
       />
-      {/* The A at the heart of the shield */}
-      <path
-        d="M60 46 L82 100 H70 L60 72 L50 100 H38 Z"
-        fill={GOLD_BRIGHT}
+      {/* The real helmet photo at the heart of the shield, the
+         mark itself, the same file the header and hero show. The
+         mark is 533x640, so a 56x67 box holds it with almost no
+         letterboxing (meet keeps the whole helmet in frame). */}
+      <image
+        href={MARK}
+        x={32}
+        y={24}
+        width={56}
+        height={67}
+        preserveAspectRatio="xMidYMid meet"
+        data-testid="helmet-in-shield"
       />
-      <rect x={47} y={84} width={26} height={5} fill={GOLD_BRIGHT} />
       {withLaurel && <Laurel />}
     </svg>
   );
