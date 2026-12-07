@@ -24,7 +24,12 @@
   --aegis-gold-deep: #8c6d1f;
   --aegis-line: #3a2f1e;
   --aegis-ivory: #f2ead8;
-  --aegis-muted: #a89f8a;
+  /* Muted body text, lightened on purpose: the old #a89f8a read
+     thin where it sat straight on Athena's bright marble (the
+     premium live check flagged it in both themes), so muted is
+     one step closer to ivory now, and the read scrim below lifts
+     the marble behind it as well. */
+  --aegis-muted: #c0b6a0;
   --aegis-red: #7f1d1d;
   --aegis-red-deep: #4a0f0f;
   --aegis-red-bright: #e0654f;
@@ -85,7 +90,11 @@
   --aegis-gold-deep: #8c6d1f;
   --aegis-line: #d3c6a4;
   --aegis-ivory: #241b0d;
-  --aegis-muted: #6d6250;
+  /* Muted body text, darkened on purpose: the old #6d6250 read
+     thin where it sat straight on Athena's bright marble in the
+     day temple, so muted is one step closer to ink now, and the
+     read scrim below lifts the marble behind it as well. */
+  --aegis-muted: #57493a;
   --aegis-red: #8a1d1d;
   --aegis-red-deep: #f6ddd6;
   --aegis-red-bright: #b23a28;
@@ -547,17 +556,58 @@ select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
 }
 
-/* The theme toggle keeps its Dark/Light word on wide screens,
-   but on a phone the header row is 56px too wide with all three
-   buttons labelled (measured live at 390px: brand 120 + toggles
-   and wallet 282 + gaps = 414 against 358 of content width, so
-   the wallet button stuck out to x=430 and the page scrolled
-   sideways). The sun/moon icon alone carries the meaning on a
-   phone, and the aria-label still says which way it goes. */
-@media (max-width: 480px) {
-  .theme-toggle-label {
-    display: none;
+/* The theme toggle keeps its Dark/Light word on wide screens
+   and on a phone: with the wallet button gone the header row
+   fits at 390px (brand + two toggles + gaps, about 340 of 358
+   of content width), so the word no longer hides on narrow
+   screens. The aria-label still says which way it goes. */
+
+/* Read scrim: a soft wash of the page ground behind the content
+   column, so grey body text never sits straight on Athena's
+   bright marble. The premium live check flagged the explainer
+   paragraphs reading thin over her chest in both themes. The
+   wash is full in the middle of the column and fades to nothing
+   at the edges, so the statue still shows at the sides and the
+   pillars are untouched. It is a fixed layer between the temple
+   (z 0) and the content (z 1), so it lifts the words at every
+   scroll position. */
+.content-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0,
+    rgba(13, 11, 9, 0.55) 14%,
+    rgba(13, 11, 9, 0.55) 86%,
+    transparent 100%
+  );
+}
+html[data-theme="light"] .content-scrim {
+  background: linear-gradient(
+    90deg,
+    transparent 0,
+    rgba(242, 236, 220, 0.6) 14%,
+    rgba(242, 236, 220, 0.6) 86%,
+    transparent 100%
+  );
+}
+
+/* The scanning state breathes gently: the scan icon pulses
+   while the coin is being found, so the state reads as alive
+   instead of as a still grey line. */
+@keyframes scanPulse {
+  0%,
+  100% {
+    opacity: 1;
   }
+  50% {
+    opacity: 0.55;
+  }
+}
+.scan-pulse {
+  animation: scanPulse 1.2s ease-in-out infinite;
 }
 
 /* Motion off, by the in-app switch: freeze everything. */

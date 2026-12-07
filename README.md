@@ -39,9 +39,9 @@ Markets track.
    last check 3s ago" and how many wallets are tracked, so you can
    see it is alive.
 6. Save a wallet's report on Solana devnet as a public record, with
-   an Explorer link to prove it. Connect a real wallet (Phantom or
-   Solflare, devnet only) to claim your reports. No real money moves
-   anywhere.
+   an Explorer link to prove it. No wallet needed: the record is
+   signed by a per-device devnet-only test keypair in localStorage.
+   No real money moves anywhere.
 
 Live while this page is open only. There is no server, so there are
 no push alerts while the phone is locked or the app is closed. The
@@ -106,8 +106,8 @@ Data by CoinGecko API (and by GeckoTerminal on the static host).
 
 ## How Solana is used
 
-- Real wallet connect (Phantom or Solflare) on devnet only, to
-  claim your reports. It never moves real money.
+- No wallet connect: the app is read-only scanning and scoring, it
+  connects to nothing. It never moves real money.
 - Every scored wallet can be saved as a public record on Solana
   devnet: one SPL Memo transaction, format
   `aegis:v1:mint=<mint>:wallet=<address>:token=<SYMBOL>:score=<n>:level=<HIGH|MEDIUM|LOW>`,

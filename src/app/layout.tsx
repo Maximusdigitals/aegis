@@ -44,24 +44,25 @@ export default function RootLayout({
       <body>
         {/*
           Theme before first paint. The saved choice wins; with no
-          saved choice the system preference wins; with neither,
-          dark (the night temple). This runs before the boot screen
+          saved choice the first load is dark, the night temple.
+          The system preference does not decide it: the app is a
+          dark temple first. This runs before the boot screen
           paints, so the page never flashes the wrong sky. React
           reads the same value back on mount and keeps it in sync.
         */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('aegis-theme');if(!t){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();`,
+            __html: `(function(){try{var t=localStorage.getItem('aegis-theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();`,
           }}
         />
         {/*
           First-paint loading state. The app shell is a client
-          component behind a wallet provider that does not render
-          on the server, so without this the static export paints
-          a blank screen until the JavaScript loads. This block is
-          plain server HTML: it paints at once, and the app removes
-          it when it mounts. Its colours are the theme tokens, so
-          the boot screen matches the theme the script just set.
+          component that does not render on the server, so without
+          this the static export paints a blank screen until the
+          JavaScript loads. This block is plain server HTML: it
+          paints at once, and the app removes it when it mounts.
+          Its colours are the theme tokens, so the boot screen
+          matches the theme the script just set.
         */}
         <div
           id="aegis-boot"

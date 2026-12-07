@@ -13,10 +13,8 @@
 // locked or the app is closed, and the app says so on the page.
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, MotionConfig, useInView } from "motion/react";
-import WalletButton from "../components/WalletButton";
 import ShieldMotion from "../components/ShieldMotion";
 import TempleScene from "../components/TempleScene";
 import ScoreRing from "../components/ScoreRing";
@@ -24,6 +22,23 @@ import GoldDust from "../components/GoldDust";
 import Magnetic from "../components/Magnetic";
 import CursorGlow from "../components/CursorGlow";
 import SmoothScroll from "../components/SmoothScroll";
+import {
+  IconCheck,
+  IconClose,
+  IconCopy,
+  IconExternal,
+  IconMoon,
+  IconMotion,
+  IconPaste,
+  IconPlay,
+  IconScan,
+  IconScroll,
+  IconSeal,
+  IconStop,
+  IconSun,
+  IconWarning,
+  IconWatch,
+} from "../components/icons";
 import {
   BANNER_BG,
   BANNER_SHADOW,
@@ -85,11 +100,6 @@ import {
 } from "../lib/solana";
 import { fmtPrice } from "../lib/format";
 import type { PoolTrade } from "../lib/coingecko";
-
-const SolanaWalletProvider = dynamic(
-  () => import("../components/SolanaWalletProvider"),
-  { ssr: false }
-);
 
 const POLL_MS = 10_000;
 const NEW_BADGE_MS = 60_000;
@@ -180,9 +190,30 @@ function App() {
   const [lastCheckAt, setLastCheckAt] = useState<number | null>(null);
   const [pollCount, setPollCount] = useState(0);
   const [rateLimited, setRateLimited] = useState(0);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [memo, setMemo] = useState<MemoState>({ kind: "idle" });
+  // Copy address: the detail view lets the reader copy the
+  // wallet address. No wallet needed: the app is read-only
+  // scanning and scoring, nothing here connects to anything.
+  const [copied, setCopied] = useState(false);
+  const copyAddress = useCallback(async (address: string) => {
+    try {
+      await navigator.clipboard.writeText(address);
+    } catch {
+      // Clipboard blocked: fall back to selecting the text.
+      const el = document.getElementById("wallet-address-text");
+      if (el) {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      }
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  }, []);
   const [activity, setActivity] = useState<Record<string, number>>({});
   const [liveNote, setLiveNote] = useState<string | null>(null);
 
@@ -195,10 +226,12 @@ function App() {
   const motionOn = motionOverride ?? !systemReduced;
 
   // Theme: night temple or day temple. The saved choice wins;
-  // with no saved choice the system preference wins (the boot
-  // script in layout.tsx already set data-theme before first
-  // paint, and this reads that same value back). The toggle only
-  // changes colours: it is never a motion authority.
+  // with no saved choice the first load is dark, the night
+  // temple: the app is a dark temple first, and the system
+  // preference does not decide it (the boot script in layout.tsx
+  // already set data-theme before first paint, and this reads
+  // that same value back). The toggle only changes colours: it
+  // is never a motion authority.
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   useEffect(() => {
     const attr = document.documentElement.getAttribute("data-theme");
@@ -258,6 +291,13 @@ function App() {
 
   useEffect(() => {
     document.getElementById("aegis-boot")?.remove();
+    // The clock starts on mount, not in the initial state: the
+    // page used to hide behind an ssr:false wallet provider, so
+    // Date.now() in useState never ran during prerender. With
+    // the provider gone the page prerenders, and Next refuses a
+    // Date.now() read there. 0 until mount is harmless: the
+    // "last check" line clamps to 0 and no wallet is new yet.
+    setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
@@ -672,6 +712,13 @@ function App() {
       <SmoothScroll motionOn={motionOn} />
       <CursorGlow motionOn={motionOn} theme={theme} />
       <div className="grain" aria-hidden="true" />
+      {/* Read scrim: a soft wash of the page ground behind the
+         content column, so grey body text never sits straight on
+         Athena's bright marble. The statue still shows at the
+         edges and through the translucent cards; the wash only
+         lifts the words off her chest. It is a fixed layer
+         between the temple (z 0) and the content (z 1). */}
+      <div className="content-scrim" aria-hidden="true" />
       <div
         data-motion={motionOn ? "on" : "off"}
         style={{
@@ -690,13 +737,12 @@ function App() {
           alignItems: "center",
           justifyContent: "space-between",
           /* The row must fit a 390px phone (358 of content
-             width): with all three buttons labelled it ran 56px
-             over and the wallet button stuck out sideways, so
-             the gaps and paddings below are trimmed to fit, the
-             theme word hides on narrow screens (see
-             .theme-toggle-label in globals.css), and the row
-             wraps rather than overflows if a font ever renders
-             wider than measured. */
+             width): the brand on the left, the theme and motion
+             toggles on the right. With the wallet button gone
+             there is room again, so the Dark/Light word shows
+             on a phone too. The row still wraps rather than
+             overflows if a font ever renders wider than
+             measured. */
           gap: 10,
           flexWrap: "wrap",
           marginBottom: 16,
@@ -734,11 +780,11 @@ function App() {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           {/* Theme toggle: night temple or day temple. The saved
-             choice wins; with no saved choice the system
-             preference wins. Drawn sun and moon, no emoji. The
-             word hides on a phone (see .theme-toggle-label):
-             the icon alone carries it there, and the aria-label
-             still says which way it goes. */}
+             choice wins; with no saved choice the first load is
+             dark. Drawn sun and moon from the icon set, no emoji.
+             The word shows on a phone too now that the wallet
+             button is gone, and the aria-label still says which
+             way it goes. */}
           <Magnetic motionOn={motionOn} testId="theme-toggle-magnetic">
             <button
               data-testid="theme-toggle"
@@ -763,16 +809,7 @@ function App() {
                 gap: 6,
               }}
             >
-              {theme === "light" ? (
-                <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
-                  <circle cx={8} cy={8} r={3.4} fill="none" stroke="currentColor" strokeWidth={1.5} />
-                  <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M13 3l-1.4 1.4M4.4 11.6L3 13" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
-                </svg>
-              ) : (
-                <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M13.5 9.5A6 6 0 1 1 6.5 2.5a4.8 4.8 0 0 0 7 7Z" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
-                </svg>
-              )}
+              {theme === "light" ? <IconSun size={16} /> : <IconMoon size={16} />}
               <span className="theme-toggle-label">{theme === "light" ? "Light" : "Dark"}</span>
             </button>
           </Magnetic>
@@ -797,12 +834,15 @@ function App() {
                 fontWeight: 700,
                 cursor: "pointer",
                 whiteSpace: "nowrap",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
               }}
             >
+              <IconMotion size={16} />
               Motion {motionOn ? "on" : "off"}
             </button>
           </Magnetic>
-          <WalletButton />
         </div>
       </header>
 
@@ -865,8 +905,9 @@ function App() {
       <div className="fade-up">
         <label
           htmlFor="ca-input"
-          style={{ fontSize: 15, fontWeight: 700, color: INK }}
+          style={{ fontSize: 15, fontWeight: 700, color: INK, display: "flex", alignItems: "center", gap: 7 }}
         >
+          <IconPaste size={16} />
           Paste a coin address
         </label>
         <input
@@ -931,20 +972,25 @@ function App() {
             // line ends over the statue's bright marble. In the
             // day temple the class carries a soft ivory halo
             // instead: same job, lighter sky.
-            display: "block",
+            display: "flex",
+            alignItems: "center",
+            gap: 7,
             width: "100%",
             whiteSpace: "normal",
           }}
         >
-          See how it works with demo data (ANSEM, verified)
+          <IconPlay size={16} />
+          <span>See how it works with demo data (ANSEM, verified)</span>
         </button>
       </div>
 
       {busy && (
         <div
           data-testid="scanning"
-          style={{ marginTop: 16, fontSize: 15, color: MUTED }}
+          className={motionOn ? "scan-pulse" : undefined}
+          style={{ marginTop: 16, fontSize: 15, color: MUTED, display: "flex", alignItems: "center", gap: 8 }}
         >
+          <IconScan size={16} />
           Finding the coin and its wallets...
         </div>
       )}
@@ -988,7 +1034,10 @@ function App() {
               onClick={startDemo}
               className="press"
               style={{
-                display: "block",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
                 marginTop: 10,
                 minHeight: 44,
                 width: "100%",
@@ -1001,6 +1050,7 @@ function App() {
                 cursor: "pointer",
               }}
             >
+              <IconPlay size={16} />
               Show me with demo data
             </button>
           </Magnetic>
@@ -1009,16 +1059,22 @@ function App() {
 
       {watching && coin && (
         <div className="fade-up" style={{ marginTop: 20 }}>
-          {/* Live state, plainly shown. */}
+          {/* Live state, plainly shown: a small chip with the
+             breathing dot and the eye, so the state reads at a
+             glance instead of as one more grey line. */}
           <div
             data-testid="watching-state"
             style={{
-              display: "flex",
+              display: "inline-flex",
               alignItems: "center",
               gap: 8,
               fontSize: 14,
               fontWeight: 700,
               color: INK,
+              border: `1px solid ${LINE}`,
+              borderRadius: 999,
+              padding: "7px 12px 7px 10px",
+              background: SURFACE,
             }}
           >
             <span
@@ -1031,6 +1087,7 @@ function App() {
                 flexShrink: 0,
               }}
             />
+            <IconWatch size={16} />
             Watching - last check {secsAgo === null ? "just now" : `${secsAgo}s ago`}
           </div>
           {/* The 10 second beat, drawn: a thin gold line that fills
@@ -1107,11 +1164,16 @@ function App() {
                   motionOn={motionOn}
                   testId="shield-banner"
                 />
-                <div
-                  className="font-display"
-                  style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.3, color: BANNER_TEXT }}
-                >
-                  A high-risk wallet just entered this coin
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 7, color: BANNER_TEXT }}>
+                    <IconWarning size={18} />
+                    <span
+                      className="font-display"
+                      style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.3 }}
+                    >
+                      A high-risk wallet just entered this coin
+                    </span>
+                  </div>
                 </div>
               </div>
               <div style={{ fontSize: 14, lineHeight: 1.5, marginTop: 10, color: BANNER_TEXT }}>
@@ -1134,8 +1196,12 @@ function App() {
                     fontWeight: 800,
                     fontSize: 15,
                     cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
                   }}
                 >
+                  <IconScroll size={16} />
                   See the proof
                 </button>
               </Magnetic>
@@ -1174,6 +1240,7 @@ function App() {
                   onClick={() => {
                     setSelected(w.address);
                     setMemo({ kind: "idle" });
+                    setCopied(false);
                   }}
                   className={
                     w.level === "HIGH" ? "wallet-row row-high" : "wallet-row"
@@ -1262,8 +1329,35 @@ function App() {
                   <div style={{ fontSize: 17, fontWeight: 800, color: INK }}>
                     {selectedScore.name ?? shortAddress(selectedScore.address)}
                   </div>
-                  <div style={{ fontSize: 12, color: MUTED, wordBreak: "break-all", marginTop: 2 }}>
-                    {selectedScore.address}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
+                    <div id="wallet-address-text" style={{ fontSize: 12, color: MUTED, wordBreak: "break-all" }}>
+                      {selectedScore.address}
+                    </div>
+                    <button
+                      data-testid="copy-address"
+                      onClick={() => void copyAddress(selectedScore.address)}
+                      aria-label={copied ? "Address copied" : "Copy wallet address"}
+                      className="press"
+                      style={{
+                        flexShrink: 0,
+                        minHeight: 44,
+                        minWidth: 44,
+                        padding: "4px 6px",
+                        borderRadius: 8,
+                        border: `1px solid ${LINE}`,
+                        background: "transparent",
+                        color: copied ? RIGHT : GOLD_BRIGHT,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                      }}
+                    >
+                      {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                      {copied ? "Copied" : "Copy"}
+                    </button>
                   </div>
                   {selectedScore.nameNote && (
                     <div style={{ fontSize: 12, color: MUTED, marginTop: 4, lineHeight: 1.5 }}>
@@ -1392,6 +1486,10 @@ function App() {
                     <span style={{ display: "block", color: MUTED, fontSize: 12 }}>
                       {t.txHash.slice(0, 12)}... tap to see it on Solana Explorer
                     </span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: MUTED, fontSize: 12, marginTop: 2 }}>
+                      <IconExternal size={12} />
+                      Opens in Solana Explorer
+                    </span>
                   </a>
                 ))}
                 {selectedTrades.length === 0 && (
@@ -1417,22 +1515,30 @@ function App() {
                   fontWeight: 800,
                   fontSize: 15,
                   cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
                 }}
               >
+                <IconSeal size={17} />
                 {memo.kind === "sending" ? "Saving..." : "Save this report on Solana (devnet)"}
               </button>
               {memo.kind === "saved" && (
-                <div style={{ marginTop: 10, fontSize: 14, lineHeight: 1.5 }}>
-                  Saved.{" "}
-                  <a
-                    data-testid="memo-explorer-link"
-                    href={explorerTxUrl(memo.signature)}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{ color: GOLD_BRIGHT, fontWeight: 700 }}
-                  >
-                    See it on Solana Explorer
-                  </a>
+                <div style={{ marginTop: 10, fontSize: 14, lineHeight: 1.5, display: "flex", alignItems: "center", gap: 7 }}>
+                  <IconCheck size={16} />
+                  <span>
+                    Saved.{" "}
+                    <a
+                      data-testid="memo-explorer-link"
+                      href={explorerTxUrl(memo.signature)}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ color: GOLD_BRIGHT, fontWeight: 700 }}
+                    >
+                      See it on Solana Explorer
+                    </a>
+                  </span>
                 </div>
               )}
               {memo.kind === "needs-funds" && (
@@ -1471,8 +1577,13 @@ function App() {
                   color: MUTED,
                   fontSize: 15,
                   cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 7,
                 }}
               >
+                <IconClose size={15} />
                 Close
               </button>
             </div>
@@ -1491,8 +1602,13 @@ function App() {
               color: MUTED,
               fontSize: 15,
               cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 7,
             }}
           >
+            <IconStop size={15} />
             Stop watching this coin
           </button>
         </div>
@@ -1597,10 +1713,11 @@ export default function Page() {
     // the switch, and only the switch, decides. Reduce Motion
     // untouched still freezes the app, because motionOn is false
     // then and every motion prop and class is gated on it.
+    // No wallet provider: the app is read-only scanning and
+    // scoring, it connects to nothing, and the devnet memo sender
+    // is a per-device keypair in localStorage.
     <MotionConfig reducedMotion="never">
-      <SolanaWalletProvider>
-        <App />
-      </SolanaWalletProvider>
+      <App />
     </MotionConfig>
   );
 }
