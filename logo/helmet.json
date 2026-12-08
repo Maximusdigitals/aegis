@@ -1,0 +1,23 @@
+{
+  "file": "helmet-mark.png",
+  "source_file": "helmet.jpg",
+  "title": "Corinthian Helmet",
+  "artist": "Anonymous, Greece",
+  "date": "700-500 BC",
+  "medium": "bronze",
+  "collection": "Walters Art Museum, Baltimore",
+  "accession": "54.2304",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Greek_-_Corinthian_Helmet_-_Walters_542304.jpg",
+  "direct_file": "https://upload.wikimedia.org/wikipedia/commons/e/e4/Greek_-_Corinthian_Helmet_-_Walters_542304.jpg",
+  "license": "CC BY-SA 3.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "vrt_ticket": "2012021710000834",
+  "changes": "Cropped out the museum stand, background removed, gold graded to the Aegis palette. The helmet itself is unaltered.",
+  "processing": {
+    "crop": "helmet-crop.jpg (920x950, from 1519x1799)",
+    "cutout": "helmet-cutout.png (transparent, rembg u2netp, stand pole removed)",
+    "grade": "helmet-gradeB.png (warm gold grade, chosen over grade A)",
+    "mark": "helmet-mark.png (640px wide)"
+  },
+  "fallback": "helmet-met-alt.jpg (Met 20.51.2, CC0, 3/4 back view, use only if the Walters mark fails)"
+}
