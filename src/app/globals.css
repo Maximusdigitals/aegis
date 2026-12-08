@@ -574,6 +574,40 @@ select {
   }
 }
 
+/* The content column. On a wide screen it is a 480px column
+   centered between the temple columns, with 16px of padding,
+   the same as before. On a phone the columns sit in front of
+   the page (they are a fixed layer above this column) and the
+   old 16px padding let the address field and the wallet cards
+   run under the right column and past the screen edge. The
+   side padding grows only by however much of the column would
+   otherwise sit under a column, plus a small gap, and it falls
+   back to 16px wherever the columns already clear the column. */
+.page-shell {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  min-width: 0;
+  padding-top: 16px;
+  padding-bottom: 96px;
+  padding-left: max(
+    16px,
+    calc(clamp(28px, 8vw, 120px) - max(0px, (100vw - 480px) / 2) + 12px)
+  );
+  padding-right: max(
+    16px,
+    calc(clamp(28px, 8vw, 120px) - max(0px, (100vw - 480px) / 2) + 12px)
+  );
+}
+
+/* A long coin address stays inside the field. The field itself
+   never grows past the column. */
+#ca-input {
+  max-width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
 /* The hero helmet floats gently, a slow rise and fall, so the
    crest reads as alive next to the swaying shield. Transform
    only. The in-app Motion switch freezes it with everything

@@ -14,6 +14,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, MotionConfig, useInView } from "motion/react";
 import ShieldMotion from "../components/ShieldMotion";
 import Helmet from "../components/Helmet";
@@ -61,6 +62,7 @@ import {
   PILL_MED_BG,
   PILL_MED_FG,
   RIGHT,
+  SCRIM,
   SURFACE,
   SURFACE_STRONG,
   WRONG,
@@ -162,10 +164,11 @@ function ScoreBar({
           gap: 10,
           fontSize: 14,
           color: INK,
+          minWidth: 0,
         }}
       >
-        <span>{label}</span>
-        <span style={{ fontWeight: 800, whiteSpace: "nowrap" }}>{points} points</span>
+        <span style={{ minWidth: 0 }}>{label}</span>
+        <span style={{ fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0 }}>{points} points</span>
       </div>
       <div className="score-bar-track" style={{ marginTop: 6 }}>
         <div
@@ -265,6 +268,23 @@ function App() {
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
+
+  // The proof used to render under the whole wallet list, so a
+  // tap changed nothing you could see. While it is open, keep
+  // the page from scrolling behind it, and let Escape close it.
+  useEffect(() => {
+    if (!selected) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [selected]);
 
   const toggleMotion = useCallback(() => {
     setMotionOverride((prev) => {
@@ -721,14 +741,12 @@ function App() {
          between the temple (z 0) and the content (z 1). */}
       <div className="content-scrim" aria-hidden="true" />
       <div
+        className="page-shell"
         data-motion={motionOn ? "on" : "off"}
         style={{
           position: "relative",
           zIndex: 1,
           minHeight: "100dvh",
-          maxWidth: 480,
-          margin: "0 auto",
-          padding: "16px 16px 96px",
           background: "transparent",
         }}
       >
@@ -954,6 +972,8 @@ function App() {
           style={{
             display: "block",
             width: "100%",
+            maxWidth: "100%",
+            minWidth: 0,
             minHeight: 52,
             marginTop: 8,
             padding: "12px 14px",
@@ -962,8 +982,11 @@ function App() {
             fontSize: 15,
             // Slightly see-through: the temple shows through the
             // field, so the scene is part of the UI, not behind it.
+            // A long address stays inside the field and scrolls
+            // there, instead of stretching the page.
             background: SURFACE,
             color: INK,
+            textOverflow: "ellipsis",
           }}
         />
         <p style={{ fontSize: 13, lineHeight: 1.5, color: MUTED, margin: "8px 0 0" }}>
@@ -1088,6 +1111,8 @@ function App() {
             style={{
               display: "inline-flex",
               alignItems: "center",
+              flexWrap: "wrap",
+              maxWidth: "100%",
               gap: 8,
               fontSize: 14,
               fontWeight: 700,
@@ -1157,6 +1182,8 @@ function App() {
               className={motionOn ? "banner-slam" : undefined}
               style={{
                 marginTop: 14,
+                position: "relative",
+                zIndex: 2,
                 background: BANNER_BG,
                 color: BANNER_TEXT,
                 border: `2px solid ${GOLD}`,
@@ -1198,8 +1225,13 @@ function App() {
               </div>
               <Magnetic motionOn={motionOn} testId="banner-proof-magnetic">
                 <button
+                  type="button"
                   data-testid="banner-view-proof"
-                  onClick={() => setSelected(bannerWallet.address)}
+                  onClick={() => {
+                    setSelected(bannerWallet.address);
+                    setMemo({ kind: "idle" });
+                    setCopied(false);
+                  }}
                   className="press"
                   style={{
                     marginTop: 12,
@@ -1252,6 +1284,8 @@ function App() {
                   // (scale 0.97), which read as a press, not a lift.
                   whileTap={{ y: -5, scale: 1.02 }}
                   whileHover={{ y: -3, scale: 1.01 }}
+                  type="button"
+                  aria-label={`See the proof for ${w.name ?? shortAddress(w.address)}`}
                   data-testid={`wallet-row-${w.address.slice(0, 8)}`}
                   onClick={() => {
                     setSelected(w.address);
@@ -1264,6 +1298,8 @@ function App() {
                   style={{
                     textAlign: "left",
                     width: "100%",
+                    maxWidth: "100%",
+                    minWidth: 0,
                     minHeight: 64,
                     padding: "12px 14px",
                     borderRadius: 12,
@@ -1273,10 +1309,13 @@ function App() {
                     background: SURFACE,
                     cursor: "pointer",
                     transformPerspective: 600,
+                    // A button's default is one unwrapped line, which
+                    // pushed the score pill past the screen edge.
+                    whiteSpace: "normal",
                   }}
                 >
-                  <span style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
-                    <span style={{ fontSize: 15, fontWeight: 800, color: INK }}>
+                  <span style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, alignItems: "center", maxWidth: "100%" }}>
+                    <span style={{ fontSize: 15, fontWeight: 800, color: INK, minWidth: 0, flex: "1 1 8rem" }}>
                       {w.name ?? shortAddress(w.address)}
                       {isNew && (
                         <span
@@ -1327,29 +1366,56 @@ function App() {
             })}
           </div>
 
-          {/* Proof view for the tapped wallet. */}
-          {selectedScore && (
+          {/* Proof for the tapped wallet. It used to render below
+              every card, so on a long list (and in the demo) a tap
+              changed nothing on screen. It now opens over the page,
+              above the temple columns, with the trades and the
+              explorer links in view. */}
+          {selectedScore &&
+            createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="wallet-proof-title"
+              data-testid="wallet-proof-dialog"
+              onClick={() => setSelected(null)}
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 80,
+                background: SCRIM,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: 16,
+              }}
+            >
             <div
               data-testid="wallet-detail"
               className="fade-up"
+              onClick={(e) => e.stopPropagation()}
               style={{
-                marginTop: 16,
+                width: "min(480px, 100%)",
+                maxHeight: "min(86dvh, 760px)",
+                overflow: "auto",
                 border: `1px solid ${LINE}`,
                 borderRadius: 16,
                 padding: 16,
                 background: SURFACE_STRONG,
+                boxShadow: "var(--aegis-shadow-card)",
               }}
             >
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
-                <div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: INK }}>
+                <div style={{ minWidth: 0, flex: "1 1 auto" }}>
+                  <div id="wallet-proof-title" style={{ fontSize: 17, fontWeight: 800, color: INK }}>
                     {selectedScore.name ?? shortAddress(selectedScore.address)}
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
-                    <div id="wallet-address-text" style={{ fontSize: 12, color: MUTED, wordBreak: "break-all" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2, minWidth: 0 }}>
+                    <div id="wallet-address-text" style={{ fontSize: 12, color: MUTED, wordBreak: "break-all", minWidth: 0 }}>
                       {selectedScore.address}
                     </div>
                     <button
+                      type="button"
                       data-testid="copy-address"
                       onClick={() => void copyAddress(selectedScore.address)}
                       aria-label={copied ? "Address copied" : "Copy wallet address"}
@@ -1389,6 +1455,7 @@ function App() {
                     borderRadius: 999,
                     padding: "6px 12px",
                     whiteSpace: "nowrap",
+                    flexShrink: 0,
                   }}
                 >
                   <span className="font-display">{selectedScore.score}/100</span> {selectedScore.level}
@@ -1402,6 +1469,55 @@ function App() {
                 This is a pattern score, not an accusation. It measures how
                 this wallet sold, nothing else. It does not prove intent.
               </p>
+
+              <h3 className="font-display" style={{ fontSize: 15, fontWeight: 800, margin: "16px 0 8px", color: GOLD_BRIGHT }}>
+                The trades ({selectedScore.evidence.tradeCount})
+              </h3>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {selectedTrades.slice(0, 10).map((t) => (
+                  <a
+                    key={t.txHash}
+                    href={`https://explorer.solana.com/tx/${t.txHash}?cluster=mainnet`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      display: "block",
+                      minHeight: 44,
+                      fontSize: 13,
+                      lineHeight: 1.5,
+                      color: INK,
+                      textDecoration: "none",
+                      border: `1px solid ${LINE}`,
+                      borderRadius: 10,
+                      padding: "8px 10px",
+                      background: SURFACE,
+                      overflowWrap: "anywhere",
+                    }}
+                  >
+                    <span style={{ fontWeight: 800, color: t.kind === "sell" ? WRONG : RIGHT }}>
+                      {t.kind === "sell" ? "SELL" : "BUY"}
+                    </span>{" "}
+                    {t.tokenAmount > 0 ? (
+                      <>{fmtAmount(t.tokenAmount)} {coin.pool.baseSymbol || "tokens"} at{" "}{fmtPrice(t.priceUsd)}</>
+                    ) : (
+                      <>amount unknown at {fmtPrice(t.priceUsd)}</>
+                    )}{" "}
+                    - {fmtTime(t.ts)}
+                    <span style={{ display: "block", color: MUTED, fontSize: 12, overflowWrap: "anywhere" }}>
+                      {t.txHash.slice(0, 12)}... tap to see it on Solana Explorer
+                    </span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: MUTED, fontSize: 12, marginTop: 2 }}>
+                      <IconExternal size={12} />
+                      Opens in Solana Explorer
+                    </span>
+                  </a>
+                ))}
+                {selectedTrades.length === 0 && (
+                  <div style={{ fontSize: 13, color: MUTED }}>
+                    No trades in this coin yet.
+                  </div>
+                )}
+              </div>
 
               <h3 className="font-display" style={{ fontSize: 15, fontWeight: 800, margin: "16px 0 8px", color: GOLD_BRIGHT }}>
                 How the score is built
@@ -1467,55 +1583,8 @@ function App() {
                 )}
               </div>
 
-              <h3 className="font-display" style={{ fontSize: 15, fontWeight: 800, margin: "16px 0 8px", color: GOLD_BRIGHT }}>
-                The trades ({selectedScore.evidence.tradeCount})
-              </h3>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {selectedTrades.slice(0, 10).map((t) => (
-                  <a
-                    key={t.txHash}
-                    href={`https://explorer.solana.com/tx/${t.txHash}?cluster=mainnet`}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      display: "block",
-                      minHeight: 44,
-                      fontSize: 13,
-                      lineHeight: 1.5,
-                      color: INK,
-                      textDecoration: "none",
-                      border: `1px solid ${LINE}`,
-                      borderRadius: 10,
-                      padding: "8px 10px",
-                      background: SURFACE,
-                    }}
-                  >
-                    <span style={{ fontWeight: 800, color: t.kind === "sell" ? WRONG : RIGHT }}>
-                      {t.kind === "sell" ? "SELL" : "BUY"}
-                    </span>{" "}
-                    {t.tokenAmount > 0 ? (
-                      <>{fmtAmount(t.tokenAmount)} {coin.pool.baseSymbol || "tokens"} at{" "}{fmtPrice(t.priceUsd)}</>
-                    ) : (
-                      <>amount unknown at {fmtPrice(t.priceUsd)}</>
-                    )}{" "}
-                    - {fmtTime(t.ts)}
-                    <span style={{ display: "block", color: MUTED, fontSize: 12 }}>
-                      {t.txHash.slice(0, 12)}... tap to see it on Solana Explorer
-                    </span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: MUTED, fontSize: 12, marginTop: 2 }}>
-                      <IconExternal size={12} />
-                      Opens in Solana Explorer
-                    </span>
-                  </a>
-                ))}
-                {selectedTrades.length === 0 && (
-                  <div style={{ fontSize: 13, color: MUTED }}>
-                    No trades in this coin yet.
-                  </div>
-                )}
-              </div>
-
               <button
+                type="button"
                 data-testid="save-report"
                 onClick={() => void saveReport(selectedScore)}
                 disabled={memo.kind === "sending"}
@@ -1570,6 +1639,7 @@ function App() {
                     fontSize: 14,
                     lineHeight: 1.5,
                     color: INK,
+                    overflowWrap: "anywhere",
                   }}
                 >
                   No devnet SOL to pay the record fee. Send a little devnet
@@ -1582,6 +1652,7 @@ function App() {
                 </div>
               )}
               <button
+                type="button"
                 onClick={() => setSelected(null)}
                 className="press"
                 style={{
@@ -1603,7 +1674,9 @@ function App() {
                 Close
               </button>
             </div>
-          )}
+            </div>,
+            document.body
+            )}
 
           <button
             data-testid="stop-watching"
